@@ -1292,13 +1292,16 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 }
 
 - (void)presentExtendCommitmentSheet {
-    SCScheduleManager *manager = [SCScheduleManager sharedManager];
-    if (!manager.hasRecurringCommitment || self.commitmentExtensionInFlight) return;
     if (self.window.attachedSheet != nil) {
         [self.window makeKeyAndOrderFront:nil];
         return;
     }
+    [self presentExtensionForDays:1];
+}
 
+- (void)presentExtensionForDays:(NSInteger)selectedDays {
+    SCScheduleManager *manager = [SCScheduleManager sharedManager];
+    if (!manager.hasRecurringCommitment || self.commitmentExtensionInFlight) return;
     NSDate *now = [NSDate date];
     NSDate *base = [manager.recurringCommitmentLockEndDate compare:now] == NSOrderedDescending
         ? manager.recurringCommitmentLockEndDate : now;
@@ -1322,7 +1325,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Extend Commitment";
-    alert.informativeText = manager.hasActiveTimedBreak
+    BOOL warnedAboutBreak = manager.hasActiveTimedBreak;
+    alert.informativeText = warnedAboutBreak
         ? @"Extending ends your current break immediately. Blocking resumes and the break credit won’t be refunded."
         : @"Choose how many days to add. Your weekly schedule will still repeat until you explicitly end the commitment.";
     NSPopUpButton *durationPopUp = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 140, 26)
@@ -1331,12 +1335,21 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [durationPopUp addItemWithTitle:[NSString stringWithFormat:@"%ld day%@", (long)days,
                                           days == 1 ? @"" : @"s"]];
     }
+    [durationPopUp selectItemAtIndex:MIN(selectedDays, maximumDays) - 1];
     alert.accessoryView = durationPopUp;
     [alert addButtonWithTitle:@"Extend"];
     [alert addButtonWithTitle:@"Cancel"];
     [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode) {
         if (returnCode != NSAlertFirstButtonReturn) return;
         NSInteger days = durationPopUp.indexOfSelectedItem + 1;
+        if (manager.timedBreakMutationInFlight) {
+            [self showCalendarWarningWithMessage:@"Your break is updating. Try Extend again in a moment."];
+            return;
+        }
+        if (!warnedAboutBreak && manager.hasActiveTimedBreak) {
+            [self presentExtensionForDays:days];
+            return;
+        }
         self.commitmentExtensionInFlight = YES;
         self.extendCommitmentButton.title = @"Extending…";
         self.extendCommitmentButton.enabled = NO;
