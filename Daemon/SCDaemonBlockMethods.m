@@ -12,6 +12,7 @@
 #import "SCHelperToolUtilities.h"
 #import "PacketFilter.h"
 #import "BlockManager.h"
+#import "SCBlockEntry.h"
 #import "SCDaemon.h"
 #import "LaunchctlHelper.h"
 #import "HostFileBlockerSet.h"
@@ -1051,23 +1052,24 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
     PacketFilter* pf = [[PacketFilter alloc] init];
     HostFileBlockerSet* hostFileBlockerSet = [[HostFileBlockerSet alloc] init];
 
-    // Check if network blocking is intact
-    // The pf.conf marker survives reboot even when the kernel anchor is empty.
-    // Integrity must query the live PF rules, not only the on-disk text.
-    BOOL pfIntact = [PacketFilter blockFoundInPF];
-    BOOL hostsIntact = [settings boolForKey: @"ActiveBlockAsWhitelist"] || [hostFileBlockerSet.defaultBlocker containsSelfControlBlock];
-
-    // Check if app blocking is intact (if there are app entries in settings, AppBlocker should be monitoring)
-    AppBlocker* appBlocker = [AppBlocker sharedBlocker];
-    NSArray* activeBlocklist = [settings valueForKey: @"ActiveBlocklist"];
-    BOOL hasAppEntriesInSettings = NO;
-    for (NSString* entry in activeBlocklist) {
-        if ([entry hasPrefix:@"app:"]) {
-            hasAppEntriesInSettings = YES;
-            break;
+    BOOL allowlist = [settings boolForKey:@"ActiveBlockAsWhitelist"];
+    BOOL needsRules = allowlist;
+    BOOL needsMonitor = NO;
+    for (NSString *value in [settings valueForKey:@"ActiveBlocklist"]) {
+        SCBlockEntry *entry = [SCBlockEntry entryFromString:value];
+        if (entry.isAppEntry) {
+            if (![entry.appBundleID isEqual:SCFenceAppBundleIdentifier]) needsMonitor = YES;
+        } else if (!entry.usesSharedGoogleAddresses) {
+            needsRules = YES;
         }
+        if (needsRules && needsMonitor) break;
     }
-    BOOL appBlockingIntact = !hasAppEntriesInSettings || appBlocker.isMonitoring;
+
+    // App and hosts-only lists intentionally load an empty PF anchor.
+    // Keep checking its configuration and require live rules for other lists.
+    BOOL pfIntact = needsRules ? [PacketFilter blockFoundInPF] : [pf verifyStartedConfiguration];
+    BOOL hostsIntact = allowlist || [hostFileBlockerSet.defaultBlocker containsSelfControlBlock];
+    BOOL appBlockingIntact = !needsMonitor || [AppBlocker sharedBlocker].isMonitoring;
 
     if(!pfIntact || !hostsIntact || !appBlockingIntact) {
         NSLog(@"INFO: Block integrity compromised (PF:%d hosts:%d apps:%d), re-adding...", pfIntact, hostsIntact, appBlockingIntact);

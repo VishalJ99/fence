@@ -45,6 +45,7 @@ typedef NS_ERROR_ENUM(SCPacketFilterErrorDomain, SCPacketFilterError) {
 - (int)stopBlock:(BOOL)force;
 - (BOOL)addSelfControlConfig;
 - (BOOL)containsSelfControlBlock;
+- (BOOL)verifyStartedConfiguration;
 - (BOOL)enterAppendMode;
 - (BOOL)finishAppending;
 - (int)refreshPFRules;

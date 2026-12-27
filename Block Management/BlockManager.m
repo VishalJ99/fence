@@ -848,11 +848,10 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
         NSArray<NSString*>* commonSubdomains = [self commonSubdomainsForHostName: entry.hostname];
 
         for (NSString* subdomain in commonSubdomains) {
-            // we do not pull port, we leave the port number the same as we got it
             SCBlockEntry* subdomainEntry = [SCBlockEntry entryFromString: subdomain];
 
             if (subdomainEntry == nil) continue;
-            
+            subdomainEntry.port = entry.port;
             [relatedEntries addObject: subdomainEntry];
         }
     }
