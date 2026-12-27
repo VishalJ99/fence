@@ -1061,14 +1061,14 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
         SCBlockEntry *entry = [SCBlockEntry entryFromString:value];
         if (entry.isAppEntry) {
             if (![entry.appBundleID isEqual:SCFenceAppBundleIdentifier]) needsMonitor = YES;
-        } else if (entry.port || [entry.hostname isValidIPAddress]) {
+        } else if ([entry.hostname isEqual:@"*"] || [entry.hostname isValidIPAddress]) {
             needsRules = YES;
         }
         if (needsRules && needsMonitor) break;
     }
 
     // A hostname without a DNS answer can be blocked by hosts alone.
-    // Check what was actually written. Ports and literal IPs always need PF.
+    // Check what was actually written. Wildcard ports and literal IPs always need PF.
     BOOL pfIntact = needsRules ? [PacketFilter blockFoundInPF] : [pf verifyStartedConfiguration];
     BOOL hostsIntact = allowlist || [hostFileBlockerSet.defaultBlocker containsSelfControlBlock];
     BOOL appBlockingIntact = !needsMonitor || [AppBlocker sharedBlocker].isMonitoring;
@@ -1110,7 +1110,9 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
 
         [SCSentry addBreadcrumb: @"Daemon found compromised block integrity and re-added rules" category: @"daemon"];
         NSLog(@"INFO: Integrity check ran; readded block rules.");
-    } else NSLog(@"INFO: Integrity check ran; no action needed.");
+    } else {
+        [BlockManager retryUnresolvedPortRules];
+    }
 
     [self.daemonMethodLock unlock];
 }

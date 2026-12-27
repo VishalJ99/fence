@@ -186,6 +186,10 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 @property (nonatomic, copy, readwrite) NSDictionary<NSString *, id>* lastTeardownResult;
 @end
 
+// The daemon serializes installs, appends and integrity checks. Only the
+// parallel address lookups within one install can add entries concurrently.
+static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
+
 @implementation BlockManager
 
 - (BlockManager*)init {
@@ -297,6 +301,7 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 }
 
 - (SCBlockApplyResult*)prepareToAddBlock {
+    unresolvedPortRules = [NSMutableSet set];
     BOOL cleanupAttempted = NO;
     BOOL cleanupSucceeded = YES;
     for (HostFileBlocker* blocker in hostBlockerSet.blockers) {
@@ -337,6 +342,7 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 }
 
 - (SCBlockApplyResult*)enterAppendMode {
+    if (!unresolvedPortRules) unresolvedPortRules = [NSMutableSet set];
     self.lastApplyResult = [[SCBlockApplyResult alloc] initWithOperation:SCBlockApplyOperationStrictify];
     self.lastApplyResult.appMonitoringBefore = self.appBlocker.isMonitoring;
 
@@ -498,6 +504,8 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
                     self.lastApplyResult.dnsResolvedAddressCount += addresses.count;
                 } else {
                     self.lastApplyResult.dnsFailureCount += 1;
+                    // A port-specific hostname has no hosts-file rule to fall back on.
+                    if (entry.port && !isAllowlist) [unresolvedPortRules addObject:entry];
                 }
             }
 
@@ -532,6 +540,22 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
         @synchronized (self.lastApplyResult) {
             self.lastApplyResult.unappliedEntryCount += 1;
         }
+    }
+}
+
++ (void)retryUnresolvedPortRules {
+    if (!unresolvedPortRules.count) return;
+    PacketFilter *filter = [[PacketFilter alloc] initAsAllowlist:NO];
+    NSMutableSet *resolved = [NSMutableSet set];
+    for (SCBlockEntry *entry in unresolvedPortRules) {
+        NSArray *addresses = [self ipAddressesForDomainName:entry.hostname];
+        if (!addresses.count) continue;
+        if (!resolved.count && ![filter enterAppendMode]) return;
+        for (NSString *address in addresses) [filter addRuleWithIP:address port:entry.port maskLen:0];
+        [resolved addObject:entry];
+    }
+    if (resolved.count && [filter finishAppending] && [filter refreshPFRules] == 0 && filter.lastVerificationSucceeded) {
+        [unresolvedPortRules minusSet:resolved];
     }
 }
 
@@ -587,6 +611,7 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 }
 
 - (BOOL)clearBlock {
+    unresolvedPortRules = nil;
     NSDate *startedAt = [NSDate date];
     BOOL appMonitoringBefore = self.appBlocker.isMonitoring;
     // Stop app blocker monitoring
@@ -677,6 +702,7 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 }
 
 - (BOOL)forceClearBlock {
+    unresolvedPortRules = nil;
     // Stop app blocker monitoring
     [self.appBlocker stopMonitoring];
     [self.appBlocker clearAllBlockedApps];

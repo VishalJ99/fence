@@ -114,6 +114,7 @@ FOUNDATION_EXPORT SCBlockApplyOperation const SCBlockApplyOperationIntegrity;
 - (SCBlockApplyResult*)enterAppendMode;
 - (SCBlockApplyResult*)finishAppending;
 - (SCBlockApplyResult*)prepareToAddBlock;
++ (void)retryUnresolvedPortRules;
 - (SCBlockApplyResult*)finalizeBlock;
 - (void)addBlockEntryFromString:(NSString*)entry;
 - (void)addBlockEntry:(SCBlockEntry*)entry;
