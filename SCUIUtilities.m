@@ -11,6 +11,15 @@
 
 @implementation SCUIUtilities
 
++ (BOOL)canBlockAppWithIdentifier:(NSString *)bundleID inWindow:(NSWindow *)window {
+    if (![bundleID isEqualToString:SCFenceAppBundleIdentifier]) return YES;
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Fence can’t block itself";
+    alert.informativeText = @"You need Fence to open Emergency Unlock or end your commitment.";
+    [alert beginSheetModalForWindow:window completionHandler:nil];
+    return NO;
+}
+
 #pragma mark - Frosted Glass Styling
 
 + (void)applyFrostedGlassStyleToWindow:(NSWindow*)window {

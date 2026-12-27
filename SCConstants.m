@@ -8,6 +8,7 @@
 #import "SCConstants.h"
 
 OSStatus const AUTH_CANCELLED_STATUS = -60006;
+NSString * const SCFenceAppBundleIdentifier = @"org.eyebeam.Fence";
 
 @implementation SCConstants
 

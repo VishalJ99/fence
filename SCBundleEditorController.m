@@ -5,6 +5,7 @@
 
 #import "SCBundleEditorController.h"
 #import "SCMiscUtilities.h"
+#import "SCUIUtilities.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #pragma mark - SCBundleEditorContentView (Private)
@@ -408,7 +409,7 @@
             for (NSURL *url in panel.URLs) {
                 NSBundle *appBundle = [NSBundle bundleWithURL:url];
                 NSString *bundleID = appBundle.bundleIdentifier;
-                if (bundleID) {
+                if (bundleID && [SCUIUtilities canBlockAppWithIdentifier:bundleID inWindow:self.window]) {
                     NSString *entry = [NSString stringWithFormat:@"app:%@", bundleID];
                     [self.workingBundle addEntry:entry];
                 }

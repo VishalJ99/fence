@@ -439,6 +439,7 @@ typedef NS_ENUM(NSInteger, SCTestBlockState) {
             NSString* bundleId = appBundle.bundleIdentifier;
 
             if (bundleId) {
+                if (![SCUIUtilities canBlockAppWithIdentifier:bundleId inWindow:self.window]) return;
                 NSString* entry = [NSString stringWithFormat:@"app:%@", bundleId];
                 if (![self.blocklist containsObject:entry]) {
                     [self.blocklist addObject:entry];

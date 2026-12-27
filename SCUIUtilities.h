@@ -27,6 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Block Status
 
++ (BOOL)canBlockAppWithIdentifier:(NSString *)bundleID inWindow:(NSWindow *)window;
+
 // Returns YES if, according to settings or the hostfile, the
 // SelfControl block is running  Returns NO if it is not.
 + (BOOL)blockIsRunning;
