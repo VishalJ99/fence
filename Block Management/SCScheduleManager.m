@@ -1890,6 +1890,10 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
             NSString *stage = [result[@"failed_stage"] isKindOfClass:[NSString class]]
                 ? result[@"failed_stage"] : @"transport";
             if (!rootStored) {
+                if ([stage isEqual:@"other_account"]) {
+                    finish(NO, error);
+                    return;
+                }
                 finish(NO, SCRecurringCalendarUpdateError(56, stage,
                     [result[@"store_persisted"] boolValue]
                         ? @"The calendar may have been saved, but Fence could not verify its root store. Close and reopen the calendar before editing again."
@@ -3218,6 +3222,10 @@ static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommo
         return @"Not in active session";
     }
 
+    if ([SCBlockUtilities anotherAccountIsBlocking:getuid()]) {
+        *color = NSColor.systemOrangeColor;
+        return @"waiting for another account’s block to end";
+    }
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
     BOOL expand = [self.recurringBlockSettings[@"EvaluateCommonSubdomains"] boolValue];
@@ -3908,7 +3916,8 @@ static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommo
 
 - (BOOL)canBeginTimedBreak {
     if (self.timedBreakMutationInFlight || !self.hasRecurringCommitment || self.hasActiveTimedBreak ||
-        self.breakCreditsRemainingToday <= 0 || self.protectedHoursActiveNow) {
+        self.breakCreditsRemainingToday <= 0 || self.protectedHoursActiveNow ||
+        [SCBlockUtilities anotherAccountIsBlocking:getuid()]) {
         return NO;
     }
     for (SCBlockBundle *bundle in self.mutableBundles) {

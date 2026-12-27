@@ -23,6 +23,11 @@
     return [settings boolForKey: @"BlockIsRunning"];
 }
 
++ (BOOL)anotherAccountIsBlocking:(uid_t)uid {
+    uid_t owner = [[[SCSettings sharedSettings] valueForKey:@"ActiveBlockControllingUID"] unsignedIntValue];
+    return owner && owner != uid && [self modernBlockIsRunning];
+}
+
 + (BOOL)legacyBlockIsRunning {
     // first see if there's a legacy settings file from v3.x
     // which could be in any user's home folder

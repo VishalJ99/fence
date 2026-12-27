@@ -6,6 +6,7 @@
 #import "SCBundleEditorController.h"
 #import "SCUIUtilities.h"
 #import "SCScheduleManager.h"
+#import "SCBlockUtilities.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #pragma mark - SCBundleEditorContentView (Private)
@@ -481,6 +482,15 @@
         return;
     }
 
+    SCScheduleManager *manager = SCScheduleManager.sharedManager;
+    if (self.isCommitted && self.hasUnsavedChanges && [SCBlockUtilities anotherAccountIsBlocking:getuid()] &&
+        ![manager wouldBundleBeAllowed:self.bundle.bundleID] && (!manager.hasActiveTimedBreak || manager.protectedHoursActiveNow)) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Another Mac account has a block running";
+        alert.informativeText = @"Your additions would start blocking now. Save them when the other block ends.";
+        [alert beginSheetModalForWindow:self.window completionHandler:nil];
+        return;
+    }
     if (!self.isCommitted) self.workingBundle.name = name;
 
     [self.delegate bundleEditor:self didSaveBundle:self.workingBundle];

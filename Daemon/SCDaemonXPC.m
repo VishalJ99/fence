@@ -182,6 +182,21 @@ static NSDictionary<NSString *, id> *SCDaemonOwnedRecurringCommitment(id value,
     return nil;
 }
 
+// The scheduler verifies the running owner's rules first. That says nothing
+// about a second account's new restrictions. Leave future-only edits alone.
+static NSError *SCImmediateBlockConflict(NSDictionary *previous, NSDictionary *proposed) {
+    if (![SCBlockUtilities anotherAccountIsBlocking:[proposed[@"controllingUID"] unsignedIntValue]]) return nil;
+    NSDate *now = NSDate.date;
+    NSDictionary *breaks = [SCSettings.sharedSettings valueForKey:@"ActiveScheduleBreaks"];
+    NSDictionary *after = [SCDaemonScheduler recurringRecordAtDate:now commitment:proposed activeBreaks:breaks];
+    if (!after) return nil;
+    NSDictionary *before = [SCDaemonScheduler recurringRecordAtDate:now commitment:previous activeBreaks:breaks];
+    if ([[NSSet setWithArray:after[@"blocklist"]] isSubsetOfSet:[NSSet setWithArray:before[@"blocklist"] ?: @[]]]) return nil;
+    return [NSError errorWithDomain:kSelfControlErrorDomain code:403 userInfo:@{
+        NSLocalizedDescriptionKey: @"Another Mac account has a block running. Try again when it ends or schedule the change for later."
+    }];
+}
+
 static BOOL SCDaemonWeekKeyIsValid(id value) {
     if (![value isKindOfClass:[NSString class]] || [value length] != 10) return NO;
     NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
@@ -1573,6 +1588,13 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         return;
     }
 
+    NSError *accountConflict = SCImmediateBlockConflict(nil, proposed);
+    if (accountConflict) {
+        [SCDaemonBlockMethods.daemonMethodLock unlock];
+        reply([result copy], accountConflict);
+        return;
+    }
+
     __block BOOL conflict = NO;
     __block BOOL exactRetry = NO;
     __block BOOL postWriteMatch = NO;
@@ -2756,6 +2778,8 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                 activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
             BOOL coupleActive = ownsActive && desired != nil &&
                 [activeEnd isKindOfClass:[NSDate class]] && [activeEnd compare:now] == NSOrderedDescending;
+            resultError = SCImmediateBlockConflict(commitment, updated);
+            if (resultError) result[@"failed_stage"] = @"other_account";
             if (activeRecurring && !ownsActive) {
                 resultError = [SCErr errorWithCode:403 subDescription:@"The active recurring commitment changed"];
             }
@@ -2879,6 +2903,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             resultError = [SCErr errorWithCode:403
                 subDescription:@"Recurring bundle was not found or its entry limit was exceeded"];
         } else {
+            resultError = SCImmediateBlockConflict(commitment, updatedCommitment);
             // The scheduler deliberately defers replacing a running policy.
             // Couple the current occurrence to the append while holding the
             // same lock, before persisting the template for later occurrences.

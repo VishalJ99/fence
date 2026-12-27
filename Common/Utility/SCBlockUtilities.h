@@ -14,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 // uses the below methods as well as filesystem checks to see if the block is REALLY running or not
 + (BOOL)anyBlockIsRunning;
 + (BOOL)modernBlockIsRunning;
++ (BOOL)anotherAccountIsBlocking:(uid_t)uid;
 + (BOOL)legacyBlockIsRunning;
 
 + (BOOL)currentBlockIsExpired;
