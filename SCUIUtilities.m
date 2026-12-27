@@ -7,6 +7,7 @@
 
 #import "SCUIUtilities.h"
 #import "SCBlockEntry.h"
+#import "NSString+IPAddress.h"
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -44,18 +45,26 @@
 
     SCBlockEntry *entry = [SCBlockEntry entryFromString:canonical];
     BOOL allHosts = [entry.hostname isEqualToString:@"*"];
+    BOOL network = entry.maskLen > 0 && entry.maskLen < (entry.hostname.isValidIPv6Address ? 128 : 32);
     BOOL unsupportedPort = entry.port && entry.usesSharedGoogleAddresses;
     NSURLComponents *url = [NSURLComponents componentsWithString:
         [text containsString:@"://"] ? text : [@"//" stringByAppendingString:text]];
     BOOL page = (!entry.maskLen && url.path.length > 1) || url.query.length || url.fragment.length;
-    if (!page && !unsupportedPort && !allHosts) {
+    if (!page && !unsupportedPort && !allHosts && !network) {
         add(canonical);
         return;
     }
 
     NSString *site = unsupportedPort ? entry.hostname : canonical;
     NSAlert *alert = [NSAlert new];
-    if (allHosts) {
+    NSString *action = @"Add Entire Site";
+    if (network) {
+        alert.messageText = @"Block an entire network?";
+        alert.informativeText = [NSString stringWithFormat:
+            @"%@ covers multiple IP addresses. If you meant a web address, cancel and include http:// or https://.", canonical];
+        action = @"Block Network";
+    } else if (allHosts) {
+        action = @"Block This Port";
         alert.messageText = [NSString stringWithFormat:@"Block port %ld across this Mac?", (long)entry.port];
         alert.informativeText = @"This affects every app and website using that port in all Mac accounts. To block one site, cancel and enter its name.";
     } else {
@@ -65,7 +74,7 @@
             : @"Fence will block every page on this site during blocked hours.";
     }
     [alert addButtonWithTitle:@"Cancel"];
-    [alert addButtonWithTitle:allHosts ? @"Block This Port" : @"Add Entire Site"];
+    [alert addButtonWithTitle:action];
     [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
         if (response == NSAlertSecondButtonReturn) add(site);
     }];

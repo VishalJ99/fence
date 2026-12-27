@@ -123,7 +123,6 @@ FOUNDATION_EXPORT SCBlockApplyOperation const SCBlockApplyOperationIntegrity;
 - (BOOL)forceClearBlock;
 - (BOOL)blockIsActive;
 
-- (NSArray*)commonSubdomainsForHostName:(NSString*)hostName;
 + (NSArray*)ipAddressesForDomainName:(NSString*)domainName;
 
 @end

@@ -3221,11 +3221,12 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     return entries.array;
 }
 
-// BlockManager adds the www/non-www counterpart, preserving the original port.
 static NSSet<NSString *> *SCStatusItems(NSArray *entries, BOOL includeCommonSubdomains) {
-    NSMutableSet *items = [NSMutableSet set];
-    for (NSString *entry in entries) {
-        [items addObject:includeCommonSubdomains && [entry hasPrefix:@"www."] ? [entry substringFromIndex:4] : entry];
+    NSMutableSet *items = [NSMutableSet setWithArray:entries];
+    if (includeCommonSubdomains) {
+        for (NSString *value in entries) {
+            [items addObjectsFromArray:[SCBlockEntry entryFromString:value].relatedBlockEntries];
+        }
     }
     return items;
 }
@@ -3261,7 +3262,7 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
     BOOL expand = [self.recurringBlockSettings[@"EvaluateCommonSubdomains"] boolValue];
-    NSSet *items = SCStatusItems(bundle.entries, expand);
+    NSSet *items = [NSSet setWithArray:bundle.entries];
     NSMutableSet *blocked = [NSMutableSet set];
     NSString *source = nil;
     BOOL shared = NO;

@@ -759,58 +759,6 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	return [hostBlockerSet.defaultBlocker containsSelfControlBlock] || [pf containsSelfControlBlock];
 }
 
-- (NSArray*)commonSubdomainsForHostName:(NSString*)hostName {
-	NSMutableSet* newHosts = [NSMutableSet set];
-
-	// If the domain ends in facebook.com...  Special case for Facebook because
-	// users will often forget to block some of its many mirror subdomains that resolve
-	// to different IPs, i.e. hs.facebook.com.  Thanks to Danielle for raising this issue.
-	if([hostName hasSuffix: @"facebook.com"]) {
-		// pulled list of facebook IP ranges from https://developers.facebook.com/docs/sharing/webmasters/crawler
-		// TODO: pull these automatically by running:
-		// whois -h whois.radb.net -- '-i origin AS32934' | grep ^route
-        // (looks like they now use 2 different AS numbers: https://www.facebook.com/peering/)
-		NSArray* facebookIPs = @[@"31.13.24.0/21",
-                                 @"31.13.64.0/18",
-                                 @"45.64.40.0/22",
-                                 @"66.220.144.0/20",
-                                 @"69.63.176.0/20",
-                                 @"69.171.224.0/19",
-                                 @"74.119.76.0/22",
-                                 @"102.132.96.0/20",
-                                 @"103.4.96.0/22",
-                                 @"129.134.0.0/16",
-                                 @"147.75.208.0/20",
-                                 @"157.240.0.0/16",
-                                 @"173.252.64.0/18",
-                                 @"179.60.192.0/22",
-                                 @"185.60.216.0/22",
-                                 @"185.89.216.0/22",
-                                 @"199.201.64.0/22",
-                                 @"204.15.20.0/22"];
-
-		[newHosts addObjectsFromArray: facebookIPs];
-	}
-	if ([hostName hasSuffix: @"twitter.com"]) {
-		[newHosts addObject: @"api.twitter.com"];
-	}
-
-    if ([hostName hasSuffix: @"netflix.com"]) {
-        [newHosts addObject: @"assets.nflxext.com"];
-        [newHosts addObject: @"codex.nflxext.com"];
-        [newHosts addObject: @"nflxext.com"];
-    }
-
-	// Block the domain with no subdomains, if www.domain is blocked
-	if([hostName rangeOfString: @"www."].location == 0) {
-		[newHosts addObject: [hostName substringFromIndex: 4]];
-	} else { // Or block www.domain otherwise
-		[newHosts addObject: [@"www." stringByAppendingString: hostName]];
-	}
-
-	return [newHosts allObjects];
-}
-
 // by Jakob Egger, taken from: https://eggerapps.at/blog/2014/hostname-lookups.html
 + (NSString*)stringForAddress:(NSData*)addressData error:(NSError**)outError {
     char hbuf[NI_MAXHOST];
@@ -882,18 +830,13 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
         [relatedEntries addObjectsFromArray: scrapedEntries];
     }
 
-    if(![entry.hostname isValidIPAddress] && includeCommonSubdomains) {
-        NSArray<NSString*>* commonSubdomains = [self commonSubdomainsForHostName: entry.hostname];
-
-        for (NSString* subdomain in commonSubdomains) {
-            SCBlockEntry* subdomainEntry = [SCBlockEntry entryFromString: subdomain];
-
-            if (subdomainEntry == nil) continue;
-            subdomainEntry.port = entry.port;
-            [relatedEntries addObject: subdomainEntry];
+    if (includeCommonSubdomains) {
+        for (NSString *value in entry.relatedBlockEntries) {
+            SCBlockEntry *related = [SCBlockEntry entryFromString:value];
+            if (related) [relatedEntries addObject:related];
         }
     }
-    
+
     return relatedEntries;
 }
 
