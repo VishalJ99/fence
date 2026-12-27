@@ -200,6 +200,9 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 
 @property (nonatomic, readonly) BOOL hasActiveTimedBreak;
 @property (nonatomic, readonly, nullable) NSDate *activeTimedBreakEndDate;
+/// First interruption before the given break expires. The actual break clock keeps running.
+- (nullable NSDate *)protectedHoursInterruptionBefore:(nullable NSDate *)endDate;
+- (NSString *)breakOptionForMinutes:(NSInteger)minutes;
 @property (nonatomic, readonly) BOOL canBeginTimedBreak;
 @property (nonatomic, readonly) BOOL timedBreakMutationInFlight;
 - (void)beginTimedBreakForMinutes:(NSInteger)minutes

@@ -772,14 +772,15 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     self.statusShowsActiveTimedBreak = hasActiveTimedBreak;
 
     if (hasActiveTimedBreak) {
-        NSInteger remainingSeconds = (NSInteger)ceil(MAX(
-            0, [manager.activeTimedBreakEndDate timeIntervalSinceNow]));
+        NSDate *end = manager.activeTimedBreakEndDate;
+        NSDate *interruption = [manager protectedHoursInterruptionBefore:end];
+        NSInteger remainingSeconds = (NSInteger)ceil(MAX(0, [(interruption ?: end) timeIntervalSinceNow]));
         NSString *message = manager.protectedHoursActiveNow
             ? [NSString stringWithFormat:
                 @"Protected Hours are enforcing your schedule. Your break has %ld:%02ld remaining.",
                 (long)(remainingSeconds / 60), (long)(remainingSeconds % 60)]
             : [NSString stringWithFormat:
-                @"Break active — scheduled blocking resumes in %ld:%02ld.",
+                interruption ? @"Protected Hours interrupt your break in %ld:%02ld." : @"Break ends in %ld:%02ld.",
                 (long)(remainingSeconds / 60), (long)(remainingSeconds % 60)];
         NSTextField *breakLabel = [NSTextField labelWithString:message];
         breakLabel.font = [NSFont monospacedDigitSystemFontOfSize:12
@@ -1554,10 +1555,10 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Take a Break";
-    alert.informativeText = @"Choose a break length. This uses one credit; ending the break early does not refund it.";
-    [alert addButtonWithTitle:@"5 minutes"];
-    [alert addButtonWithTitle:@"15 minutes"];
-    [alert addButtonWithTitle:@"30 minutes"];
+    alert.informativeText = @"Each break uses one credit, even if you end it early or Protected Hours interrupt it.";
+    for (NSNumber *minutes in @[@5, @15, @30]) {
+        [alert addButtonWithTitle:[manager breakOptionForMinutes:minutes.integerValue]];
+    }
     [alert addButtonWithTitle:@"Cancel"];
 
     [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {

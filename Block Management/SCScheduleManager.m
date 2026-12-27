@@ -3250,20 +3250,22 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     return baseStatus;
 }
 
-/// Formats a date as "till X" - shows just time if today, otherwise day + time
-- (NSString *)formatStatusStringForDate:(NSDate *)date {
-    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-    NSCalendar *calendar = self.hasRecurringCommitment
-        ? self.recurringCalendar : [NSCalendar currentCalendar];
-    formatter.calendar = calendar;
-    formatter.timeZone = calendar.timeZone;
+- (NSDate *)protectedHoursInterruptionBefore:(NSDate *)endDate {
+    if (!endDate || !self.protectedHoursEnabled || self.protectedHoursActiveNow) return nil;
+    SCProtectedHoursRange hours = SCNormalizeProtectedHoursRange(
+        self.protectedHoursStartMinute, self.protectedHoursEndMinute);
+    NSDate *start = SCNextProtectedHoursBoundary(YES, hours, NSDate.date, self.recurringCalendar);
+    return [start compare:endDate] == NSOrderedAscending ? start : nil;
+}
 
-    if ([calendar isDateInToday:date]) {
-        formatter.dateFormat = @"h:mma";  // Just time: "11:59pm"
-    } else {
-        formatter.dateFormat = @"EEE h:mma";  // Day + time: "Sun 11:59pm"
-    }
-    return [NSString stringWithFormat:@"till %@", [formatter stringFromDate:date]];
+- (NSString *)breakOptionForMinutes:(NSInteger)minutes {
+    NSString *length = [NSString stringWithFormat:@"%ld minutes", (long)minutes];
+    NSDate *start = [self protectedHoursInterruptionBefore:[NSDate.date dateByAddingTimeInterval:minutes * 60]];
+    if (!start) return length;
+    NSDateFormatter *formatter = [NSDateFormatter new];
+    formatter.timeZone = self.recurringCalendar.timeZone;
+    formatter.dateFormat = @"h:mma z";
+    return [NSString stringWithFormat:@"%@ (interrupted at %@)", length, [formatter stringFromDate:start]];
 }
 
 - (BOOL)wouldBundleBeAllowed:(NSString *)bundleID {

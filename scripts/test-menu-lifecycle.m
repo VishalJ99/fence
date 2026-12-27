@@ -44,6 +44,8 @@ TEST_SINGLETON(sharedManager)
 - (NSDate *)earliestRecurringEndDate { return nil; }
 - (BOOL)hasActiveTimedBreak { return [breakEnd timeIntervalSinceNow] > 0; }
 - (NSDate *)activeTimedBreakEndDate { return breakEnd; }
+- (NSDate *)protectedHoursInterruptionBefore:(NSDate *)endDate { return nil; }
+- (NSString *)breakOptionForMinutes:(NSInteger)minutes { return [NSString stringWithFormat:@"%ld minutes", (long)minutes]; }
 - (BOOL)protectedHoursActiveNow { return protectedHours; }
 - (BOOL)timedBreakMutationInFlight { return mutationPending; }
 - (NSInteger)breakCreditsRemainingToday { return 3; }

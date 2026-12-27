@@ -452,11 +452,10 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
     NSDate *endDate = manager.activeTimedBreakEndDate;
     if (endDate == nil) return @"● Break active";
 
-    NSInteger totalSeconds = MAX(0, (NSInteger)ceil([endDate timeIntervalSinceNow]));
-    NSInteger minutes = totalSeconds / 60;
-    NSInteger seconds = totalSeconds % 60;
-    return [NSString stringWithFormat:@"● Break active · %ld:%02ld",
-        (long)minutes, (long)seconds];
+    NSDate *interruption = [manager protectedHoursInterruptionBefore:endDate];
+    NSInteger seconds = MAX(0, (NSInteger)ceil([(interruption ?: endDate) timeIntervalSinceNow]));
+    return [NSString stringWithFormat:@"● %@ · %ld:%02ld",
+        interruption ? @"Break until Protected Hours" : @"Break active", (long)(seconds / 60), (long)(seconds % 60)];
 }
 
 - (void)updateActiveBreakStatusItem {
@@ -506,6 +505,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
         breakAction.enabled = canTakeBreak;
         for (NSMenuItem *durationItem in breakAction.submenu.itemArray) {
             durationItem.enabled = canTakeBreak;
+            if (canTakeBreak) durationItem.title = [manager breakOptionForMinutes:[durationItem.representedObject integerValue]];
         }
     } else if (breakAction.action == @selector(endTimedBreakClicked:)) {
         breakAction.title = pending ? @"Updating Break…" : !hasBreak ? @"Break ended — reopen menu"
@@ -576,7 +576,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
     durationMenu.autoenablesItems = NO;
     for (NSNumber *minutes in @[@5, @15, @30]) {
         NSMenuItem *durationItem = [[NSMenuItem alloc]
-            initWithTitle:[NSString stringWithFormat:@"%@ minutes", minutes]
+            initWithTitle:[manager breakOptionForMinutes:minutes.integerValue]
                    action:@selector(beginTimedBreakClicked:)
             keyEquivalent:@""];
         durationItem.target = self;
