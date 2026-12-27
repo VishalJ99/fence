@@ -257,6 +257,16 @@
     XCTAssertEqual(SCWallClockIntervals(spring, 0, 180, calendar).firstObject.duration, 2 * 3600);
 }
 
+- (void)testSkippedMidnightDoesNotMoveTheMorningBlock {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone timeZoneWithName:@"America/Santiago"];
+    NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
+    NSDate *sunday = [iso dateFromString:@"2026-09-06T04:00:00Z"]; // First local instant is 01:00.
+    NSDateInterval *block = SCWallClockIntervals(sunday, 540, 600, calendar).firstObject;
+    XCTAssertEqualObjects(block.startDate, [iso dateFromString:@"2026-09-06T12:00:00Z"]);
+    XCTAssertEqualObjects(block.endDate, [iso dateFromString:@"2026-09-06T13:00:00Z"]);
+}
+
 - (void)testBlockStatusUsesTheEnforcementBoundary {
     SCWeeklySchedule *schedule = [SCWeeklySchedule emptyScheduleForBundleID:NSUUID.UUID.UUIDString];
     [schedule setAllowedWindows:@[[SCTimeRange rangeWithStart:@"09:00" end:@"10:00"]] forDay:SCDayOfWeekMonday];

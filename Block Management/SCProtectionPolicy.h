@@ -35,7 +35,7 @@ FOUNDATION_EXPORT NSInteger SCResolveEmergencyWaitUpdate(NSInteger requestedMinu
                                                          BOOL hasSurvivingCommitment);
 
 /// Reconciles the remaining daily credits against an injected local calendar.
-/// A missing/different reset day or `forceReset` refills to the allowance.
+/// A missing or earlier reset day or `forceReset` refills to the allowance.
 /// Otherwise spent credits stay spent, subject only to clamping if the
 /// allowance was reduced. The resolved reset day is normalized to local
 /// midnight in `calendar`.

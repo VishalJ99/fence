@@ -250,4 +250,15 @@
                           [self dateInCalendar:calendar day:2 hour:23 minute:0]);
 }
 
+- (void)testRollbackCanRestartProtectedHoursDuringABreak {
+    NSCalendar *calendar = [self calendarWithTimeZone:[NSTimeZone timeZoneWithName:@"Europe/London"]];
+    NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
+    SCProtectedHoursRange hours = SCNormalizeProtectedHoursRange(23 * 60, 90);
+    NSDate *first = [iso dateFromString:@"2026-10-25T00:50:00Z"];
+    NSDate *repeat = [iso dateFromString:@"2026-10-25T01:00:00Z"];
+    XCTAssertEqualObjects(SCNextProtectedHoursBoundary(YES, hours, first, calendar), repeat);
+    XCTAssertEqualObjects(SCNextProtectedHoursBoundary(YES, hours, repeat, calendar),
+                          [iso dateFromString:@"2026-10-25T01:30:00Z"]);
+}
+
 @end

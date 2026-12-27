@@ -5,6 +5,7 @@
 
 #import "SCDaemonScheduler.h"
 #import "SCRecurringScheduleCompiler.h"
+#import "SCProtectionPolicy.h"
 #include <math.h>
 #include <time.h>
 
@@ -579,22 +580,8 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
     NSDictionary *hours = commitment[@"protectedHours"];
     if (![date isKindOfClass:[NSDate class]] || ![calendar isKindOfClass:[NSCalendar class]] ||
         !SCDaemonSchedulerProtectedHoursAreValid(hours) || ![hours[@"enabled"] boolValue]) return nil;
-    NSDate *startOfDay = [calendar startOfDayForDate:date];
-    NSDate *next = nil;
-    for (NSInteger dayOffset = 0; dayOffset <= 1; dayOffset++) {
-        NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:dayOffset toDate:startOfDay options:0];
-        for (NSString *key in @[@"startMinute", @"endMinute"]) {
-            NSInteger minute = [hours[key] integerValue];
-            NSDate *candidate = [calendar dateBySettingHour:minute / 60
-                                                     minute:minute % 60
-                                                     second:0
-                                                     ofDate:day
-                                                    options:NSCalendarMatchNextTimePreservingSmallerUnits];
-            if (candidate == nil || [candidate compare:date] != NSOrderedDescending) continue;
-            if (next == nil || [candidate compare:next] == NSOrderedAscending) next = candidate;
-        }
-    }
-    return next;
+    SCProtectedHoursRange range = {[hours[@"startMinute"] integerValue], [hours[@"endMinute"] integerValue]};
+    return SCNextProtectedHoursBoundary(YES, range, date, calendar);
 }
 
 + (NSDictionary<NSString *,id> *)activeBreakAtDate:(NSDate *)date

@@ -4,6 +4,7 @@
 //
 
 #import "SCProtectionPolicy.h"
+#import "SCRecurringScheduleCompiler.h"
 
 NSInteger const SCBreakCreditDefaultAllowance = 3;
 NSInteger const SCBreakCreditMaximumAllowance = 10;
@@ -154,27 +155,22 @@ BOOL SCProtectedHoursEditLockIsActive(BOOL enabled,
         SCProtectedHoursMinuteOfDay(date, calendar), lockStart, range.endMinute);
 }
 
-static NSDate *SCNextLocalWallTime(NSDate *date,
-                                   NSInteger minuteOfDay,
-                                   NSCalendar *calendar) {
-    NSDateComponents *components = [[NSDateComponents alloc] init];
-    components.hour = minuteOfDay / 60;
-    components.minute = minuteOfDay % 60;
-    components.second = 0;
-    return [calendar nextDateAfterDate:date
-                   matchingComponents:components
-                              options:NSCalendarMatchNextTime];
-}
-
 NSDate *SCNextProtectedHoursBoundary(BOOL enabled,
                                      SCProtectedHoursRange range,
                                      NSDate *date,
                                      NSCalendar *calendar) {
     if (!enabled) return nil;
     range = SCNormalizeProtectedHoursRange(range.startMinute, range.endMinute);
-    NSDate *nextStart = SCNextLocalWallTime(date, range.startMinute, calendar);
-    NSDate *nextEnd = SCNextLocalWallTime(date, range.endMinute, calendar);
-    if (nextStart == nil) return nextEnd;
-    if (nextEnd == nil) return nextStart;
-    return [nextStart compare:nextEnd] == NSOrderedAscending ? nextStart : nextEnd;
+    // The daytime interval and its overnight complement have the same boundaries.
+    // A clock rollback can cross one even without reaching either configured time.
+    NSInteger start = MIN(range.startMinute, range.endMinute);
+    NSInteger end = MAX(range.startMinute, range.endMinute);
+    for (NSInteger offset = 0; offset <= 2; offset++) {
+        NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:offset toDate:date options:0];
+        for (NSDateInterval *interval in SCWallClockIntervals(day, start, end, calendar)) {
+            if ([interval.startDate compare:date] == NSOrderedDescending) return interval.startDate;
+            if ([interval.endDate compare:date] == NSOrderedDescending) return interval.endDate;
+        }
+    }
+    return nil;
 }

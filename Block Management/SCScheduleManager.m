@@ -2523,8 +2523,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
         self.protectedHoursStartMinute, self.protectedHoursEndMinute);
     NSDate *first = [deadline laterDate:NSDate.date];
     if (!SCProtectedHoursAreActive(YES, hours, first, calendar)) return deadline;
-    return [calendar nextDateAfterDate:first matchingHour:hours.endMinute / 60
-                                minute:hours.endMinute % 60 second:0 options:NSCalendarMatchNextTime];
+    return SCNextProtectedHoursBoundary(YES, hours, first, calendar);
 }
 
 - (BOOL)isRecurringCommitmentLockActive {

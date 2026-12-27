@@ -23,7 +23,11 @@ NSArray<NSDateInterval *> *SCWallClockIntervals(NSDate *firstDay, NSInteger star
     // Within each constant-offset period, wall minutes map linearly to dates.
     // Clip to that period so a clock change cannot invent or drop an hour.
     NSTimeZone *zone = calendar.timeZone;
-    NSInteger initialOffset = [zone secondsFromGMTForDate:firstDay];
+    // Calendar day arithmetic may carry 01:00 from a skipped midnight into Monday.
+    // Anchor at the first real instant, but count wall minutes from nominal midnight.
+    firstDay = [calendar startOfDayForDate:firstDay];
+    NSDateComponents *first = [calendar components:NSCalendarUnitHour | NSCalendarUnitMinute fromDate:firstDay];
+    NSInteger initialOffset = [zone secondsFromGMTForDate:firstDay] - first.hour * 3600 - first.minute * 60;
     NSDate *limit = [calendar dateByAddingUnit:NSCalendarUnitDay value:7 toDate:firstDay options:0];
     NSMutableArray<NSDateInterval *> *intervals = [NSMutableArray array];
     for (NSDate *cursor = firstDay; [cursor compare:limit] == NSOrderedAscending; ) {
