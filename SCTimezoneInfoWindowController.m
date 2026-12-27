@@ -135,7 +135,7 @@
     [stack addArrangedSubview:titleLabel];
 
     NSTextField *explainLabel = [NSTextField wrappingLabelWithString:
-        @"Fence checks your approximate location at startup, wake, Commit, when you open or edit the calendar, and when Wi-Fi returns. Changing your Mac’s time zone won’t move your committed blocks."];
+        @"Fence checks approximate location on startup, wake, Commit, calendar open or edit, and Wi-Fi reconnect. The last zone applies until a check succeeds, including on wake."];
     explainLabel.font = [NSFont systemFontOfSize:13];
     [stack addArrangedSubview:explainLabel];
     [explainLabel.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;

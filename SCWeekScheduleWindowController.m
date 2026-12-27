@@ -1429,6 +1429,10 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
 }
 
 - (void)showCommitConfirmationDialog {
+    [self confirmCommitmentForDays:3 startingZone:nil];
+}
+
+- (void)confirmCommitmentForDays:(NSInteger)selectedDays startingZone:(NSString *)selectedZone {
     SCScheduleManager *manager = SCScheduleManager.sharedManager;
     SCTravelTimezoneManager *travelManager = SCTravelTimezoneManager.sharedManager;
     BOOL followsLocationTimeZoneForCommit = travelManager.isEnabled;
@@ -1454,13 +1458,13 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
 
     NSString *timezoneSummary = nil;
     if (!commitTimeZoneIdentifier) {
-        timezoneSummary = @"Fence can’t confirm your location. Check the starting time zone below. Fence will use it until it can verify your location.";
+        timezoneSummary = @"Fence can’t confirm your location. Choose a starting time zone below. Keep Fence open for travel updates.";
     } else if (followsLocationTimeZoneForCommit) {
         timezoneSummary = [NSString stringWithFormat:
-            @"Your schedule follows local time. The current time zone is %@.", commitTimeZoneIdentifier];
+            @"Fence uses %@ until it confirms a new time zone. Keep Fence open for travel updates.", commitTimeZoneIdentifier];
     } else {
         timezoneSummary = [NSString stringWithFormat:
-            @"It will stay on %@; plan destination-time blocks before committing.",
+            @"Your schedule will stay on %@, including when you travel.",
             commitTimeZoneIdentifier ?: @"your current timezone"];
     }
     alert.informativeText = [NSString stringWithFormat:
@@ -1487,13 +1491,13 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
                                          (long)dayCount,
                                          dayCount == 1 ? @"" : @"s"]];
     }
-    [durationPopUp selectItemAtIndex:2];
+    [durationPopUp selectItemAtIndex:selectedDays - 1];
     [accessory addSubview:durationPopUp];
 
     // Only a new commitment can use a manual starting zone. Never write it to the location cache.
     NSPopUpButton *zonePicker = nil;
     if (!commitTimeZoneIdentifier) {
-        NSString *suggestion = travelManager.timeZoneIdentifierForCommit ?:
+        NSString *suggestion = selectedZone ?: travelManager.timeZoneIdentifierForCommit ?:
             travelManager.lastTrustedTimeZoneIdentifier ?: NSTimeZone.localTimeZone.name;
         NSTextField *label = [NSTextField labelWithString:@"Starting time zone"];
         label.frame = NSMakeRect(0, accessoryHeight - 56, 130, 20);
@@ -1531,14 +1535,14 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
             BOOL followsLocationTimeZone = currentTravelManager.isEnabled;
             NSString *currentCandidate = SCConfirmedCommitZone(currentTravelManager);
             NSString *timeZoneIdentifier = zonePicker.titleOfSelectedItem ?: commitTimeZoneIdentifier;
+            NSInteger days = durationPopUp.indexOfSelectedItem + 1;
             if (followsLocationTimeZone != followsLocationTimeZoneForCommit || allUsers != manager.blockAppsForAllUsers ||
                 ((!zonePicker || currentCandidate) && ![currentCandidate isEqual:timeZoneIdentifier])) {
-                [self showCommitConfirmationDialog];
+                [self confirmCommitmentForDays:days startingZone:timeZoneIdentifier];
                 return;
             }
             self.commitInFlight = YES;
             [self reloadData];
-            NSInteger days = durationPopUp.indexOfSelectedItem + 1;
             __weak typeof(self) weakSelf = self;
             [manager commitRecurringScheduleForDays:days
                                   timeZoneIdentifier:timeZoneIdentifier

@@ -83,8 +83,12 @@ zone picker suggests a recent fix, the last verified zone, or the Mac's
 zone. The user may change it or cancel. A manual choice applies to this
 commitment only and never replaces the verified location cache.
 If the detected zone changes while the user confirms, Fence checks the
-choice again. A location that arrives while the helper saves is applied
-once the commitment exists.
+choice again and keeps the selected lock duration. A location that arrives
+while the helper saves is applied once the commitment exists.
+
+The helper can run before the app resolves a location on wake. Until an
+update is accepted, including while Fence is quit, the last saved timetable
+applies. This can close an open app on the previous zone's schedule.
 
 ## Failure Behavior
 
