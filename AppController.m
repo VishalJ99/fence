@@ -1277,6 +1277,11 @@ static BOOL SCFileExistsAtPath(NSString *path) {
     BOOL blockRunning = [SCUIUtilities blockIsRunning];
     BOOL isTestBlock = [[[SCSettings sharedSettings] valueForKey:@"IsTestBlock"] boolValue];
     BOOL readOnly = blockRunning || manager.isCommitted;
+    // The editable list saves outside the calendar. Never turn its viewer into that editor.
+    if (domainListWindowController_.readOnly && !readOnly) {
+        [self closeDomainList];
+        return;
+    }
     domainListWindowController_.readOnly = readOnly;
     domainListWindowController_.readOnlyNoticeText = nil;
     domainListWindowController_.readOnlyNoticeColor = nil;
