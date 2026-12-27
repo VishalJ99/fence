@@ -127,7 +127,7 @@ static BOOL const kUseCalendarUI = YES;
 
 // Periodic refresh timer for active break countdown and NOW/status updates
 @property (nonatomic, strong) NSTimer *refreshTimer;
-@property (nonatomic, assign) NSUInteger refreshTickCount;
+@property (nonatomic, assign) NSInteger renderedMinute;
 @property (nonatomic, assign) NSInteger renderedCalendarDayKey;
 @property (nonatomic, assign) BOOL statusShowsActiveTimedBreak;
 
@@ -547,7 +547,6 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 }
 
 - (void)refreshTimerFired:(NSTimer *)timer {
-    self.refreshTickCount++;
     [self updateCommitmentUI];
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     NSCalendar *displayCalendar = [NSCalendar currentCalendar];
@@ -563,8 +562,9 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [self reloadData];
         return;
     }
-    if (manager.hasActiveTimedBreak || self.statusShowsActiveTimedBreak ||
-        self.refreshTickCount % 300 == 0) {
+    NSInteger minute = (NSInteger)(NSDate.date.timeIntervalSince1970 / 60);
+    if (manager.hasActiveTimedBreak || self.statusShowsActiveTimedBreak || minute != self.renderedMinute) {
+        self.renderedMinute = minute;
         [self updateStatusLabel];
     }
     [self.calendarGridView setNeedsDisplay:YES];
@@ -1053,20 +1053,27 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         return;
     }
     if (!self.hasScheduleEditChanges) return;
-    NSArray<SCBlockBundle *> *admissions = [manager bundlesRequiringAllowAdmissionForSchedules:self.scheduleEditDraft.allValues];
-    if (admissions.count) {
-        NSMutableArray *names = [NSMutableArray array];
-        NSMutableArray *unscheduled = [NSMutableArray array];
-        for (SCBlockBundle *bundle in admissions) {
-            [names addObject:bundle.name];
-            if (![self.scheduleEditDraft[bundle.bundleID] hasAnyWindows]) [unscheduled addObject:bundle.name];
+    NSMutableArray<NSString *> *warnings = [NSMutableArray array];
+    for (SCBlockBundle *bundle in manager.bundles) {
+        if (!bundle.enabled || !bundle.entries.count || [manager isBundleProtected:bundle.bundleID]) continue;
+        SCWeeklySchedule *draft = self.scheduleEditDraft[bundle.bundleID];
+        if (bundle.policy == SCBundlePolicyAllow) {
+            [warnings addObject:[NSString stringWithFormat:@"%@ will be blocked %@.", bundle.name,
+                draft.hasAnyWindows ? @"outside its Allow windows" : @"all week because it has no Allow windows"]];
+        } else if (draft.hasAnyWindows &&
+                   [draft.toDictionary isEqual:self.scheduleEditBaseline[bundle.bundleID].toDictionary]) {
+            // Populating a previously empty bundle can activate it on an unrelated Save.
+            [warnings addObject:[NSString stringWithFormat:
+                @"%@ will start blocking during its existing windows. This may close apps immediately.", bundle.name]];
         }
+    }
+    if (warnings.count) {
         NSAlert *alert = [NSAlert new];
         alert.alertStyle = NSAlertStyleWarning;
-        alert.messageText = @"Add Allow bundles to this session?";
-        NSString *warning = [NSString stringWithFormat:@"%@ will join the current session on Save. Their apps and websites are blocked outside their Allow windows. The commitment deadline stays the same. After saving, metadata, deletion and content removal are locked; content can be added.", [names componentsJoinedByString:@", "]];
-        if (unscheduled.count) warning = [warning stringByAppendingFormat:@"\n\n%@ has no Allow windows and will be blocked all week.", [unscheduled componentsJoinedByString:@", "]];
-        alert.informativeText = warning;
+        alert.messageText = @"Add these bundles to this session?";
+        alert.informativeText = [NSString stringWithFormat:
+            @"%@\n\nThe commitment deadline stays the same. You can add items, but you can’t remove them, delete these bundles or change their settings.",
+            [warnings componentsJoinedByString:@"\n"]];
         NSTextField *review = [NSTextField wrappingLabelWithString:@"Review these restrictions before saving."];
         review.textColor = [NSColor.systemRedColor colorWithAlphaComponent:0.92];
         review.frame = NSMakeRect(0, 0, 360, 28);
