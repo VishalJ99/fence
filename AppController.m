@@ -708,15 +708,13 @@ static BOOL SCFileExistsAtPath(NSString *path) {
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
-    // End any existing sheet before asking about a changed calendar draft.
-    for (NSWindow *window in [NSApp windows]) {
-        if (window.attachedSheet) {
-            [window endSheet:window.attachedSheet];
-        }
-    }
+    // Ask before ending sheets so Keep Editing retains nested bundle and day edits.
     if ([self.weekScheduleWindowController confirmDiscardIfNeeded:^(BOOL discard) {
         [sender replyToApplicationShouldTerminate:discard];
     }]) return NSTerminateLater;
+    for (NSWindow *window in [NSApp windows]) {
+        if (window.attachedSheet) [window endSheet:window.attachedSheet];
+    }
     return NSTerminateNow;
 }
 
