@@ -318,7 +318,12 @@
     BOOL canEditSettings = manager.canEditProtectionSettings;
     BOOL canStrictify = manager.canMakeProtectionSettingsStricter;
     BOOL settingsLocked = !canEditSettings && !canStrictify;
-    if (canStrictify) {
+    NSString *lockMessage = manager.commitInFlight
+        ? @"Committing schedule…" : @"Locked until you end the current commitment.";
+    if (manager.commitInFlight) {
+        self.summaryLabel.stringValue = @"Protection settings are locked while Fence commits your schedule.";
+        self.summaryLabel.textColor = NSColor.secondaryLabelColor;
+    } else if (canStrictify) {
         self.summaryLabel.stringValue = @"Commitment active. You can only make protection stricter: reduce break credits, lengthen Emergency Unlock, or expand Protected Hours.";
         self.summaryLabel.textColor = NSColor.systemRedColor;
     } else if (settingsLocked) {
@@ -343,7 +348,7 @@
         @"%ld of %ld remaining today", (long)manager.breakCreditsRemainingToday, (long)allowance];
     self.creditConstraintLabel.stringValue = canStrictify
         ? @"You can only reduce this allowance during the commitment."
-        : (settingsLocked ? @"Locked until you end the current commitment."
+        : (settingsLocked ? lockMessage
                           : @"Credits refill at the start of each new local day and commitment.");
 
     NSInteger emergencyWaitMinutes = manager.emergencyUnlockWaitMinutes;
@@ -359,7 +364,7 @@
     waitFormatter.minimum = @(canStrictify ? emergencyWaitMinutes : SCEmergencyWaitMinimumMinutes);
     self.emergencyWaitConstraintLabel.stringValue = canStrictify
         ? @"You can only lengthen this wait during the commitment."
-        : (settingsLocked ? @"Locked until you end the current commitment."
+        : (settingsLocked ? lockMessage
                           : @"The full-screen attention check must remain foreground and focused.");
 
     NSString *city = manager.scheduleZoneNameIfDifferent;
@@ -385,7 +390,7 @@
             ? @"You can only expand this range during the commitment."
             : @"You can configure the range and turn Protected Hours on during the commitment.";
     } else if (settingsLocked) {
-        self.protectedHoursStatusLabel.stringValue = @"Locked until you end the current commitment.";
+        self.protectedHoursStatusLabel.stringValue = lockMessage;
     } else if (manager.protectedHoursActiveNow) {
         self.protectedHoursStatusLabel.stringValue = @"Active now.";
     } else if (manager.protectedHoursEnabled) {

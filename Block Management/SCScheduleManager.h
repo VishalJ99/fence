@@ -123,6 +123,9 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 
 #pragma mark - Commitment
 
+/// From submission of the recurring schedule until its install result is processed.
+@property (nonatomic, readonly) BOOL commitInFlight;
+
 /// Record existence, rather than lock deadline, defines an active recurring
 /// enforcement session.
 @property (nonatomic, readonly) BOOL hasRecurringCommitment;

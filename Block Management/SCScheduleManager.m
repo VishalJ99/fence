@@ -233,6 +233,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 @property (nonatomic, strong) NSMutableArray<NSString *> *strictifyRetryTokenOrder;
 @property (nonatomic, copy, nullable) NSString *lastStrictifyOperationToken;
 @property (nonatomic, readwrite) BOOL timedBreakMutationInFlight;
+@property (nonatomic, readwrite) BOOL commitInFlight;
 
 // Forward declaration for segment-based merging
 - (NSArray<SCBlockSegment *> *)calculateBlockSegmentsForBundles:(NSArray<SCBlockBundle *> *)bundles
@@ -1995,7 +1996,16 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
         return;
     }
 
+    if (self.commitInFlight) {
+        if (completion) completion(NO, SCScheduleCommitError(61, @"validate",
+            @"Fence is already committing the schedule.", NO));
+        return;
+    }
     void (^finish)(BOOL, NSError *) = ^(BOOL verified, NSError *error) {
+        if (self.commitInFlight) {
+            self.commitInFlight = NO;
+            [self postChangeNotification];
+        }
         if (completion != nil) completion(verified, error);
     };
     if (days < 1 || days > 7) {
@@ -2127,6 +2137,8 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
     NSArray *initialProfiles = [self protectedProfilesForBundles:enabledBundles schedules:self.recurringSchedules];
     SCXPCClient *xpc = [SCXPCClient new];
+    self.commitInFlight = YES;
+    [self postChangeNotification];
     [xpc installRecurringCommitmentWithID:commitmentID
                                 generation:generation
                                   startedAt:startedAt
@@ -2181,7 +2193,6 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
             BOOL localPersisted = [defaults synchronize];
             [self reconcileBreakCreditsForDate:startedAt forceReset:YES];
             [SCVersionTracker markHasEverCommitted];
-            [self postChangeNotification];
 
             if (!localPersisted) {
                 finish(NO, SCScheduleCommitError(29, @"manifest",
@@ -3877,11 +3888,11 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
 }
 
 - (BOOL)canEditProtectionSettings {
-    return !self.hasRecurringCommitment && !self.hasUnexpiredLegacyCommitment;
+    return !self.commitInFlight && !self.hasRecurringCommitment && !self.hasUnexpiredLegacyCommitment;
 }
 
 - (BOOL)canMakeProtectionSettingsStricter {
-    return self.hasRecurringCommitment && !self.hasUnexpiredLegacyCommitment;
+    return !self.commitInFlight && self.hasRecurringCommitment && !self.hasUnexpiredLegacyCommitment;
 }
 
 - (BOOL)protectedHoursEnabled {
