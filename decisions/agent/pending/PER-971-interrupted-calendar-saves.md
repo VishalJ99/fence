@@ -13,7 +13,11 @@ calendar windows are the complement. Preserve the user's layout on any day
 whose effective minutes already match. For a mismatched day only, recover
 contiguous ranges because the helper does not store interior divisions.
 Leave unrelated drafts, the commitment deadline, credits and the root
-record alone. No additional saved keys or quit restriction are needed.
+record alone. Recovery adds no saved keys.
+
+During a pending Save, Keep Saving lets the app finish. Quit Anyway
+can abandon a request before submission. It cannot withdraw a request
+that the helper already received. See 00efdd0 and 9fa7f06.
 
 The logbook and Linear replay cover interrupted Block and Allow changes,
 the Sunday boundary, a full day and an interrupted site addition.
@@ -30,6 +34,7 @@ sees the items they chose and a warning that some may not yet be blocked.
 This applies only to the existing physical_apply result with both
 settings_persisted and active_verified true. Storage failures, authorization
 failures and weaker changes remain failures. No new fields are stored.
+See 263858a.
 
 ## Shorter windows during a timezone handover
 
@@ -50,4 +55,5 @@ See the PER-971 logbook for the controls and replay.
 The same check applies when adding a site to an existing bundle or
 scheduling a new window that would start during an uninterrupted
 handover. A new restriction must neither end late nor be silently skipped.
-The London to Paris replay on PER-971 covers both directions.
+The London to Paris replay on PER-971 covers both directions. See
+c6eabe9 and 58ff8ef.

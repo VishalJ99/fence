@@ -230,7 +230,7 @@ Every 1 second (SCDaemonBlockMethods.m:~200):
 
 ### Overview
 
-SelfControl now supports blocking **applications** in addition to network destinations. Blocked apps are immediately terminated when launched.
+Fence checks for selected apps at the start of a block and every 500 ms while it runs. A blocked app may open briefly before the helper closes it.
 
 ### Architecture
 
@@ -247,7 +247,7 @@ SelfControl now supports blocking **applications** in addition to network destin
 │   ┌───────────────────────────────────────────────────────────────┐     │
 │   │  Process Monitor + Kill (AppBlocker singleton)                │     │
 │   │  - Polls running processes every 500ms via libproc            │     │
-│   │  - Extracts bundle ID from .app/Contents/Info.plist           │     │
+│   │  - Reads the app identifier through NSBundle                  │     │
 │   │  - Kills matching processes with SIGTERM/SIGKILL              │     │
 │   │  - Singleton pattern ensures persistence across method calls  │     │
 │   └───────────────────────────────────────────────────────────────┘     │
@@ -260,27 +260,18 @@ SelfControl now supports blocking **applications** in addition to network destin
 | Decision | Rationale |
 |----------|-----------|
 | Singleton `[AppBlocker sharedBlocker]` | BlockManager is local var, gets deallocated after `finalizeBlock` |
+| Process lookup | The daemon runs outside the GUI session, so it uses `proc_listpids` and `proc_pidpath`. |
 | App ownership (PER-971) | Settings → Protection defaults to all Mac accounts. Each recurring commitment pins `BlockAppsForAllUsers`. With it off the helper filters by the original owner. Both modes recheck real and effective UIDs before each signal and skip root. Website blocking remains system-wide. |
-| Bundle ID from `.app/Contents/Info.plist` | Reliable way to get CFBundleIdentifier from executable path |
+| Bundle ID from `NSBundle` | Matches Add App for both flat and Contents-based bundles. |
 | Exclude Fence itself (PER-970) | The app pickers and daemon keep `org.eyebeam.Fence` available for Emergency Unlock, including when an existing list contains it. |
 
-### Block Entry Format (Extended)
+### Block entries
 
-```
-Current format:
-  hostname[:port][/masklen]
-
-Extended format:
-  hostname[:port][/masklen]    - Network block (existing)
-  app:com.bundle.identifier   - App block (new)
-
-Examples:
-  facebook.com               - Block facebook.com website
-  app:com.apple.Terminal     - Block Terminal.app
-  app:com.cursor.Cursor      - Block Cursor IDE
-  app:org.antigravity.app    - Block Antigravity
-  smtp.gmail.com:25          - Block Gmail SMTP
-```
+| Form | Example | Selection |
+| --- | --- | --- |
+| `hostname[:port]` | `smtp.example.org:25` | One port on a named server |
+| `IP[/prefix][:port]` | `10.20.30.0/24` | A network, after confirmation |
+| `app:bundle-identifier` | `app:com.example.FocusTest` | The app in the selected account scope |
 
 ---
 
@@ -330,50 +321,24 @@ For completeness, here's what Option B would require:
 
 ## Testing App Blocking
 
-### Manual Test Cases
+The [PER-971 replay](../logbook/2026-12.md) uses a test process table
+and records signal requests. It covers the default, opting out, switching
+the originating account, relaunch, End and leaving Fence available.
 
-```bash
-# 1. Add Terminal to blocklist
-#    Entry: app:com.apple.Terminal
+Use an isolated test Mac for live enforcement. In two disposable accounts,
+open a test app with no unsaved data and a second, unrelated app. In the
+first account, set the scope in Settings → Protection. Add the test app
+to a Block bundle, draw a short window and click Commit. Check the warning
+and the effect when the window begins. Run each choice in a separate
+commitment.
 
-# 2. Start block
+| Choice | Expected during the block |
+| --- | --- |
+| All accounts checked | The selected app closes in both accounts. |
+| All accounts unchecked | Only the first account’s copy closes. |
 
-# 3. Try to open Terminal
-open -a Terminal
-
-# Expected: Terminal opens briefly, then closes
-# Log should show: "SelfControl: Blocked app com.apple.Terminal (PID xxx)"
-
-# 4. Check that other apps still work
-open -a Safari
-
-# Expected: Safari opens normally
-```
-
-### Automated Test
-
-```objc
-- (void)testAppBlocker {
-    AppBlocker* blocker = [[AppBlocker alloc] init];
-    [blocker addBlockedApp:@"com.apple.TextEdit"];
-
-    // Launch TextEdit
-    [[NSWorkspace sharedWorkspace]
-        launchApplication:@"TextEdit"];
-
-    // Wait for launch
-    [NSThread sleepForTimeInterval:0.5];
-
-    // Should find and kill it
-    NSArray* killed = [blocker findAndKillBlockedApps];
-
-    XCTAssertEqual(killed.count, 1);
-    XCTAssertEqualObjects(
-        ((NSRunningApplication*)killed[0]).bundleIdentifier,
-        @"com.apple.TextEdit"
-    );
-}
-```
+In both cases the unrelated app and Fence must stay open. Check the same
+behavior after wake and verify that both copies can run after the block ends.
 
 ---
 
@@ -396,11 +361,13 @@ open -a Safari
 **Q: Why not use launchd to prevent app launch?**
 A: launchd can't dynamically block apps based on user-defined rules. It's designed for system services.
 
-**Q: Will this slow down the system?**
-A: The 500ms polling is lightweight. `runningApplications` is cached by the system.
+**How often does Fence check for apps?**
 
-**Q: What if the user is in the middle of work when app is killed?**
-A: Show a notification before the block starts: "These apps will be blocked: Terminal, Cursor..."
+The monitor polls every 500 ms. The single-account setting restricts the process query to the originating user.
+
+**What happens to unsaved work?**
+
+The Commit sheet warns which accounts may be affected and asks people to save their work. Force-quitting can lose unsaved changes.
 
 **Q: Can users work around this by renaming apps?**
 A: Bundle IDs are embedded in the app. Renaming doesn't change the ID. They'd have to modify the app bundle, which breaks code signing.

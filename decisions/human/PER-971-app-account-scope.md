@@ -17,4 +17,5 @@ switches, stricter edits and relaunch. Existing shipped schedules retain
 their all-account scope. Sharing a target list gives nobody else permission
 to edit, end or take a break from the originating account's commitment.
 
-See PER-971 and the December logbook for synthetic two-account checks.
+Implemented in c3cb187. See the [Release toolbar and account evidence](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-8f1eef45)
+and [December logbook](../../logbook/2026-12.md) for the simulated two-account checks.

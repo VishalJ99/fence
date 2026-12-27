@@ -58,7 +58,7 @@ Location Services on a timer. If the Mac crosses a timezone while it stays
 awake and the weekly UI remains closed, the previous root-owned timezone
 remains in use until the next one-shot trigger.
 
-The helper saves an accepted timezone at once, even while a block is running:
+The helper saves an accepted timezone at once, even while a block is running.
 
 | At the destination | Result |
 | --- | --- |
@@ -67,10 +67,11 @@ The helper saves an accepted timezone at once, even while a block is running:
 | Something different should be blocked | The timezone is saved at once. The running block carries on and the next block uses the new timezone. |
 | As above, but free time begins in the new timezone before the running block's end | The block ends when local free time begins. |
 
-Saving a stricter calendar while a block is carried on this way adds the new
-local restrictions to it and keeps its approved end. If this would keep
-a new item blocked past its chosen end, the calendar explains the conflict
-and keeps the edit open for adjustment or retry.
+If an edit would cause a new app or site restriction to start late or
+continue past its chosen end during this transition, Fence
+explains the conflict and leaves the editor open. The user can adjust the
+draft or save it again after the current block ends. No delayed save is
+queued. See the [PER-971 decision](../decisions/agent/pending/PER-971-interrupted-calendar-saves.md).
 
 Timed breaks keep their absolute end. Protected Hours are evaluated in the new
 timezone as soon as it is saved.
@@ -130,4 +131,4 @@ V1/V2 storage and admission rules are unchanged by the V3 travel feature.
 The approved product and implementation contract is
 [`decisions/human/PER-444-travel-timezone-contract.md`](../decisions/human/PER-444-travel-timezone-contract.md).
 
-*Last updated: December 2026 (PER-936)*
+*Last updated: December 2026 (PER-936 and PER-971)*

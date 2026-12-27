@@ -21,3 +21,5 @@
 - `decisions/human/PER-444-macos-countdown-warning-surface.md` — approved non-activating 90-second macOS block-start and break-end warning pill contract.
 - `decisions/agent/pending/PER-971-interrupted-calendar-saves.md` — how the Mac app recovers a confirmed edit when interrupted before the reply.
 - `decisions/human/PER-971-app-account-scope.md` — confirmed all-account app blocking, opt-out and warning on a shared Mac.
+- `logbook/2026-12.md` — PER-971 Mac calendar scenarios, observations, commits and limits.
+- [`CalendarReplay.zip` at b48a2af](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-b93d0e63) — initial PER-971 Release replay in Linear with source, `reproduction.txt`, `steps.txt` and `results.txt`. SHA-256 `ca37681d6e61d2b7b41db3ae214af2e52d5a133e5107a666bf907cc6501e6f61`.
