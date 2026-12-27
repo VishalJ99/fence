@@ -741,7 +741,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 }
 
 - (void)mouseMoved:(NSEvent *)event {
-    if (self.isCommitted && self.activeEditBaselineSchedules == nil) {
+    if (!self.focusedBundleID || (self.isCommitted && self.activeEditBaselineSchedules == nil)) {
         [[NSCursor arrowCursor] set];
         return;
     }
@@ -751,6 +751,11 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     // Check if over any block
     for (SCAllowBlockView *blockView in _blockViews) {
         if (NSPointInRect(loc, blockView.frame)) {
+            // A dimmed block is a drawing surface for the focused bundle.
+            if (blockView.isDimmed) {
+                [([self focusedBundleCreationRestricted] ? NSCursor.operationNotAllowedCursor : NSCursor.crosshairCursor) set];
+                return;
+            }
             CGFloat relY = loc.y - blockView.frame.origin.y;
 
             // Near top or bottom edge = resize cursor
