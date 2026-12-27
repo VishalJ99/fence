@@ -260,6 +260,10 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 /// Returns status string for a specific bundle
 - (NSString *)statusStringForBundleID:(NSString *)bundleID;
 
+/// During a break, show the underlying schedule. A running travel block can
+/// still have the previous timezone's targets until its approved end.
+@property (nonatomic, readonly) NSArray<NSString *> *displayedBlocklist;
+
 /// The menu and calendar show effective access, including items shared with other bundles.
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor * _Nonnull * _Nonnull)color;
 

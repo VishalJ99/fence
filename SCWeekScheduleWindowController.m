@@ -1048,6 +1048,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     NSMutableArray<NSString *> *warnings = [NSMutableArray array];
     BOOL joining = NO;
     BOOL onBreak = manager.hasActiveTimedBreak && !manager.protectedHoursActiveNow;
+    NSSet *currentTargets = [NSSet setWithArray:manager.displayedBlocklist];
     NSCalendar *calendar = NSCalendar.currentCalendar;
     calendar.timeZone = self.calendarGridView.displayTimeZone ?: NSTimeZone.localTimeZone;
     NSDate *now = NSDate.date;
@@ -1067,7 +1068,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             [warnings addObject:[NSString stringWithFormat:
                 @"%@ will start blocking during its existing windows.", bundle.name]];
         }
-        if (!onBreak && blocksNow && bundle.appEntryCount && [manager wouldBundleBeAllowed:bundle.bundleID]) {
+        if (!onBreak && blocksNow && bundle.appEntryCount &&
+            ![[NSSet setWithArray:bundle.appEntries] isSubsetOfSet:currentTargets]) {
             joining |= isNew;
             [warnings addObject:[NSString stringWithFormat:
                 @"Saving can immediately force-quit apps from “%@” in %@. Save open work first.", bundle.name, manager.appBlockingScope]];

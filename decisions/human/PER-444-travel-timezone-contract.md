@@ -71,6 +71,15 @@ calendar-day commitment extensions, and daily break-credit rollover.
   ends, the app keeps that accepted identifier only in memory and retries on
   the existing block-teardown event. It does not request location again or run
   a retry timer.
+
+  **Amendment, 24 Dec 2026 (PER-936, approved by Vishal):** replaces the
+  consequence above for the current helper. The daemon no longer defers a
+  freshly resolved timezone because the running block differs from the new
+  local schedule, since a schedule with no gap between blocks could then keep
+  the old timezone for a whole trip. It saves the timezone at once. The running
+  block carries on to its approved end, or ends sooner if local free time
+  begins first, and the next block uses the new timezone. The app keeps its
+  retry because a 3.4.17 helper still defers.
 - Automatic travel is convenience against ordinary configuration changes, not
   cryptographic proof of physical presence against an administrator modifying
   Fence or macOS.

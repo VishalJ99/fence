@@ -3207,10 +3207,24 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
 #pragma mark - Status Display
 
+- (NSArray<NSString *> *)displayedBlocklist {
+    SCSettings *settings = SCSettings.sharedSettings;
+    if (self.recurringCommitmentFollowsLocationTimeZone && [SCBlockUtilities modernBlockIsRunning] &&
+        [[settings valueForKey:@"ActiveBlockControllingUID"] unsignedIntValue] == getuid() &&
+        [[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:self.recurringCommitmentGeneration]) {
+        return [settings valueForKey:@"ActiveBlocklist"];
+    }
+    NSMutableOrderedSet *entries = [NSMutableOrderedSet orderedSet];
+    for (SCBlockBundle *bundle in self.mutableBundles) {
+        if (bundle.enabled && ![self wouldBundleBeAllowed:bundle.bundleID]) [entries addObjectsFromArray:bundle.entries];
+    }
+    return entries.array;
+}
+
 // BlockManager adds the www/non-www counterpart, preserving the original port.
-static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommonSubdomains) {
+static NSSet<NSString *> *SCStatusItems(NSArray *entries, BOOL includeCommonSubdomains) {
     NSMutableSet *items = [NSMutableSet set];
-    for (NSString *entry in bundle.entries) {
+    for (NSString *entry in entries) {
         [items addObject:includeCommonSubdomains && [entry hasPrefix:@"www."] ? [entry substringFromIndex:4] : entry];
     }
     return items;
@@ -3229,18 +3243,29 @@ static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommo
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
     BOOL expand = [self.recurringBlockSettings[@"EvaluateCommonSubdomains"] boolValue];
-    NSSet *items = SCStatusItems(bundle, expand);
+    NSSet *items = SCStatusItems(bundle.entries, expand);
     NSMutableSet *blocked = [NSMutableSet set];
     NSString *source = nil;
     BOOL shared = NO;
     for (SCBlockBundle *other in self.recurringEnforcedBundles) {
         if (!other.enabled || [other.bundleID isEqual:bundle.bundleID]) continue;
-        NSSet *otherItems = SCStatusItems(other, expand);
+        NSSet *otherItems = SCStatusItems(other.entries, expand);
         if (![items intersectsSet:otherItems]) continue;
         shared = YES;
         if ([self wouldBundleBeAllowed:other.bundleID]) continue;
         [blocked unionSet:otherItems];
         source = source ? @"other bundles" : other.name;
+    }
+    if (self.recurringCommitmentFollowsLocationTimeZone) {
+        NSMutableSet *actual = [SCStatusItems(self.displayedBlocklist, expand) mutableCopy];
+        [actual intersectSet:items];
+        [blocked intersectSet:items];
+        if (![actual isEqualToSet:allowed ? blocked : items]) {
+            BOOL all = [items isSubsetOfSet:actual];
+            *color = all ? NSColor.systemRedColor : NSColor.systemOrangeColor;
+            if (!actual.count) return @"waiting for the current block to end";
+            return all ? @"blocked now" : @"partly blocked now";
+        }
     }
     if (allowed && source) {
         BOOL all = [items isSubsetOfSet:blocked];

@@ -1290,14 +1290,7 @@ static BOOL SCFileExistsAtPath(NSString *path) {
     }
 
     if (manager.isCommitted || blockRunning) {
-        NSMutableOrderedSet<NSString *> *underlyingEntries = [NSMutableOrderedSet orderedSet];
-        for (SCBlockBundle *bundle in manager.bundles) {
-            if (!bundle.enabled || bundle.entries.count == 0) continue;
-            if (![manager wouldBundleBeAllowed:bundle.bundleID]) {
-                [underlyingEntries addObjectsFromArray:bundle.entries];
-            }
-        }
-        domainListWindowController_.displayEntries = underlyingEntries.array;
+        domainListWindowController_.displayEntries = manager.displayedBlocklist;
 
         BOOL breakSuspendsEnforcement = manager.hasActiveTimedBreak &&
             !manager.protectedHoursActiveNow;

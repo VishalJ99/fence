@@ -591,21 +591,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 
 - (NSString *)blocklistMenuTitle {
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
-    NSMutableOrderedSet<NSString *> *entries = [NSMutableOrderedSet orderedSet];
-
-    // Show the underlying committed policy even while a timed break temporarily
-    // pauses enforcement.
-    for (SCBlockBundle *bundle in manager.bundles) {
-        if (!bundle.enabled || bundle.entries.count == 0) continue;
-        if ([manager wouldBundleBeAllowed:bundle.bundleID]) {
-            continue; // Skip bundles in allowed window
-        }
-        for (id entry in bundle.entries) {
-            if ([entry isKindOfClass:[NSString class]] && [(NSString *)entry length] > 0) {
-                [entries addObject:entry];
-            }
-        }
-    }
+    NSArray *entries = manager.displayedBlocklist;
 
     NSInteger siteCount = 0;
     NSInteger appCount = 0;

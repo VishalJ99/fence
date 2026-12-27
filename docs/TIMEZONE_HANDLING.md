@@ -56,10 +56,27 @@ before committing. The logged-in Fence app then:
 Fence does not keep continuous location updates running and does not poll
 Location Services on a timer. If the Mac crosses a timezone while it stays
 awake and the weekly UI remains closed, the previous root-owned timezone
-remains in use until the next one-shot trigger. If an active block makes a
-timezone change temporarily unsafe, Fence retries the already accepted
-timezone on the existing block-teardown event without requesting location
-again.
+remains in use until the next one-shot trigger.
+
+The helper saves an accepted timezone at once, even while a block is running:
+
+| At the destination | Result |
+| --- | --- |
+| Nothing should be blocked now | The block ends and the timezone switches. |
+| The same things should be blocked | The timezone switches and blocking continues. |
+| Something different should be blocked | The timezone is saved at once. The running block carries on and the next block uses the new timezone. |
+| As above, but free time begins in the new timezone before the running block's end | The block ends when local free time begins. |
+
+Saving a stricter calendar while a block is carried on this way adds the new
+local restrictions to it and keeps its approved end.
+
+Timed breaks keep their absolute end. Protected Hours are evaluated in the new
+timezone as soon as it is saved.
+
+A 3.4.17 helper, which can stay installed until the next protected action,
+instead refuses the change while the running block differs from the new local
+schedule. Fence then retries the already accepted timezone on the existing
+block-teardown event without requesting location again.
 
 Core Location and geocoding remain app-side. Fence does not persist, log,
 upload, or send coordinates across XPC. The root daemon does not request
@@ -111,4 +128,4 @@ V1/V2 storage and admission rules are unchanged by the V3 travel feature.
 The approved product and implementation contract is
 [`decisions/human/PER-444-travel-timezone-contract.md`](../decisions/human/PER-444-travel-timezone-contract.md).
 
-*Last updated: August 2026 (PER-444)*
+*Last updated: December 2026 (PER-936)*
