@@ -1061,14 +1061,14 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
         SCBlockEntry *entry = [SCBlockEntry entryFromString:value];
         if (entry.isAppEntry) {
             if (![entry.appBundleID isEqual:SCFenceAppBundleIdentifier]) needsMonitor = YES;
-        } else if (!entry.usesSharedGoogleAddresses) {
+        } else if (entry.port || [entry.hostname isValidIPAddress]) {
             needsRules = YES;
         }
         if (needsRules && needsMonitor) break;
     }
 
-    // App and hosts-only lists intentionally load an empty PF anchor.
-    // Keep checking its configuration and require live rules for other lists.
+    // A hostname without a DNS answer can be blocked by hosts alone.
+    // Check what was actually written. Ports and literal IPs always need PF.
     BOOL pfIntact = needsRules ? [PacketFilter blockFoundInPF] : [pf verifyStartedConfiguration];
     BOOL hostsIntact = allowlist || [hostFileBlockerSet.defaultBlocker containsSelfControlBlock];
     BOOL appBlockingIntact = !needsMonitor || [AppBlocker sharedBlocker].isMonitoring;
