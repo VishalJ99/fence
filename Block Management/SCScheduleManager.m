@@ -3268,20 +3268,6 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     return matches;
 }
 
-- (BOOL)travelDelaysChangeForBundle:(NSString *)bundleID {
-    SCSettings *settings = SCSettings.sharedSettings;
-    if (!self.recurringCommitmentFollowsLocationTimeZone || ![SCBlockUtilities modernBlockIsRunning] ||
-        ![[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:self.recurringCommitmentGeneration]) return NO;
-
-    NSDate *end = [settings valueForKey:@"BlockEndDate"];
-    NSCalendar *calendar = self.recurringCalendar;
-    NSDate *change = [[self recurringScheduleForBundleID:bundleID] nextStateChangeDateAfterDate:NSDate.date calendar:calendar];
-    if (!change || [change compare:end] != NSOrderedAscending) return NO;
-    // A gap before the running deadline releases the carried block normally.
-    return SCRecurringEffectiveSourceBundleIDsAtDate(change, self.approvedRecurringCommitment[@"segments"],
-        calendar, nil, NO, (SCProtectedHoursRange){0}).count > 0;
-}
-
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor **)color {
     if (self.hasRecurringCommitment && ![self isBundleProtected:bundle.bundleID]) {
         *color = NSColor.secondaryLabelColor;
@@ -3313,7 +3299,7 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
         if (![actual isEqualToSet:allowed ? blocked : items]) {
             BOOL all = [items isSubsetOfSet:actual];
             *color = all ? NSColor.systemRedColor : NSColor.systemOrangeColor;
-            if (!actual.count) return @"waiting for the current block to end";
+            if (!actual.count) return @"blocking not confirmed";
             return all ? @"blocked now" : @"partly blocked now";
         }
     }
@@ -3324,8 +3310,7 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     }
 
     // A single schedule's next change cannot predict access to shared items.
-    NSString *duration = (shared || [self travelDelaysChangeForBundle:bundle.bundleID])
-        ? @"now" : [self statusStringForBundleID:bundle.bundleID];
+    NSString *duration = shared ? @"now" : [self statusStringForBundleID:bundle.bundleID];
     if (!duration.length) return @"";
     return [NSString stringWithFormat:@"%@ %@", allowed ? @"allowed" : @"blocked", duration];
 }

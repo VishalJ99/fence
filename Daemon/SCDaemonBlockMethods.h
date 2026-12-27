@@ -25,6 +25,9 @@ NS_ASSUME_NONNULL_BEGIN
 // Starts a block
 + (void)startBlockWithControllingUID:(uid_t)controllingUID blocklist:(NSArray<NSString*>*)blocklist isAllowlist:(BOOL)isAllowlist endDate:(NSDate*)endDate blockSettings:(NSDictionary*)blockSettings authorization:(NSData * _Nullable)authData reply:(void(^)(NSError* _Nullable error))reply;
 
+/// Matches the running rules and segment, independently of their current end time.
++ (BOOL)activeSettingsMatchScheduledRecord:(NSDictionary<NSString *, id> *)record;
+
 /// Starts one root-approved schedule record and persists local-only active
 /// provenance before releasing the daemon method lock. Duplicate legacy/V2
 /// triggers for the already-applied record are idempotent.

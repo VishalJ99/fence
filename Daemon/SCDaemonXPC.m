@@ -197,43 +197,6 @@ static NSError *SCImmediateBlockConflict(NSDictionary *previous, NSDictionary *p
     }];
 }
 
-// Until the running block ends or local free time starts, the helper can
-// add targets now but cannot start or release them at an intermediate boundary.
-static NSError *SCTravelEditConflict(NSDictionary *previous, NSDictionary *updated,
-                                      NSDictionary *desired, NSDate *activeEnd, NSArray *activeEntries) {
-    NSDate *boundary = desired[@"approvedEndDate"];
-    if (!boundary || [boundary compare:activeEnd] != NSOrderedAscending) return nil;
-    NSMutableSet *addedNow = [NSMutableSet setWithArray:desired[@"blocklist"]];
-    [addedNow minusSet:[NSSet setWithArray:activeEntries]];
-    NSCalendar *calendar = SCDaemonRecurringCalendar(updated);
-    NSArray *before = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
-        commitments:@[previous] calendar:calendar];
-    NSArray *after = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
-        commitments:@[updated] calendar:calendar];
-    for (NSDictionary *next in after) {
-        NSDate *start = next[@"approvedStartDate"];
-        if ([start compare:boundary] == NSOrderedAscending) continue;
-        if (![start isEqual:boundary] || [start compare:activeEnd] != NSOrderedAscending) break;
-        NSDictionary *prior = [SCDaemonScheduler desiredScheduleRecordAtDate:start records:before];
-        NSMutableSet *later = [NSMutableSet setWithArray:next[@"blocklist"]];
-        BOOL endsEarly = ![addedNow isSubsetOfSet:later];
-        [later minusSet:addedNow];
-        [later minusSet:[NSSet setWithArray:activeEntries]];
-        [later minusSet:[NSSet setWithArray:prior[@"blocklist"] ?: @[]]];
-        if (endsEarly || later.count) {
-            NSDateFormatter *clock = [NSDateFormatter new];
-            clock.timeZone = calendar.timeZone;
-            clock.dateFormat = @"EEE h:mma z";
-            NSString *message = [NSString stringWithFormat:
-                @"A block from your previous time zone runs until %@. Fence can’t apply the hours you chose while it’s running. Adjust the hours or try again when it ends.",
-                [clock stringFromDate:activeEnd]];
-            return [NSError errorWithDomain:kSelfControlErrorDomain code:409 userInfo:@{NSLocalizedDescriptionKey: message}];
-        }
-        boundary = next[@"approvedEndDate"];
-    }
-    return nil;
-}
-
 static BOOL SCDaemonWeekKeyIsValid(id value) {
     if (![value isKindOfClass:[NSString class]] || [value length] != 10) return NO;
     NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
@@ -1781,6 +1744,18 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                 } else {
                     NSMutableDictionary *replacement = [oldRecurring mutableCopy];
                     replacement[commitmentID] = [updatedCommitment copy];
+                    // Persist the local timetable and its boundary together. Keep identical
+                    // rules in place. Otherwise let normal expiry select the local segment.
+                    NSDate *priorEnd = [settings valueForKey:@"BlockEndDate"];
+                    NSDate *localEnd = nil;
+                    if (ownsActiveRecurring) {
+                        NSDate *now = NSDate.date;
+                        NSDictionary *local = [SCDaemonScheduler recurringRecordAtDate:now
+                            commitment:updatedCommitment activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
+                        localEnd = local && [SCDaemonBlockMethods activeSettingsMatchScheduledRecord:local]
+                            ? local[@"approvedEndDate"] : now;
+                        [settings setValue:localEnd forKey:@"BlockEndDate"];
+                    }
                     [settings setValue:replacement forKey:SCDaemonApprovedRecurringCommitmentsKey];
                     resultError = [settings syncSettingsAndWait:5];
                     if (resultError == nil) {
@@ -1788,13 +1763,15 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                             valueForKey:SCDaemonApprovedRecurringCommitmentsKey];
                         NSDictionary *stored = [storedValue isKindOfClass:[NSDictionary class]]
                             ? storedValue[commitmentID] : nil;
-                        postWriteMatch = [stored isEqual:updatedCommitment];
+                        postWriteMatch = [stored isEqual:updatedCommitment] &&
+                            (!localEnd || [[settings valueForKey:@"BlockEndDate"] isEqual:localEnd]);
                         if (!postWriteMatch) {
                             resultError = [SCErr errorWithCode:500
                                 subDescription:@"Recurring timezone did not verify after persistence"];
                         }
                     }
                     if (resultError != nil) {
+                        if (localEnd) [settings setValue:priorEnd forKey:@"BlockEndDate"];
                         [settings setValue:oldRecurring forKey:SCDaemonApprovedRecurringCommitmentsKey];
                         [settings syncSettingsAndWait:5];
                     }
@@ -2766,7 +2743,6 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
 
     __block NSError *resultError = nil;
     __block NSError *applyError = nil;
-    BOOL heldOver = NO;
     @synchronized (SCDaemonScheduleStoreLock()) {
         NSDictionary *oldValue = [settings valueForKey:SCDaemonApprovedRecurringCommitmentsKey];
         NSDictionary *oldRecurring = [oldValue isKindOfClass:[NSDictionary class]] ? oldValue : @{};
@@ -2794,24 +2770,14 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             resultError = SCImmediateBlockConflict(commitment, updated);
             BOOL unchangedTargets = NO;
             if (coupleActive) {
-                // A block carried over a timezone change is not the current
-                // local occurrence. Saving must not move its approved end.
+                // A future-only edit can keep the current verified rules in place.
                 NSDictionary *current = [SCDaemonScheduler recurringRecordAtDate:now commitment:commitment
                     activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
-                heldOver = ![current[@"scheduleID"] isEqual:[settings valueForKey:@"ActiveScheduleID"]] ||
-                    ![current[@"approvedEndDate"] isEqual:activeEnd];
-                // An edit to another window only needs the new schedule metadata.
-                // Still reapply an exact retry or an unconfirmed active list.
-                unchangedTargets = !heldOver && ![current[@"scheduleID"] isEqual:desired[@"scheduleID"]] &&
+                unchangedTargets = current && ![current[@"scheduleID"] isEqual:desired[@"scheduleID"]] &&
                     [current[@"blocklist"] isEqual:desired[@"blocklist"]] &&
-                    [current[@"blocklist"] isEqual:[settings valueForKey:@"ActiveBlocklist"]];
-            }
-            if (heldOver) {
-                resultError = SCTravelEditConflict(commitment, updated, desired, activeEnd,
-                    [settings valueForKey:@"ActiveBlocklist"]);
+                    [SCDaemonBlockMethods activeSettingsMatchScheduledRecord:current];
             }
             if (resultError) result[@"failed_stage"] = @"schedule_conflict";
-            NSDate *coupledEnd = heldOver ? activeEnd : desired[@"approvedEndDate"];
             if (activeRecurring && !ownsActive) {
                 resultError = [SCErr errorWithCode:403 subDescription:@"The active recurring commitment changed"];
             }
@@ -2843,7 +2809,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     [settings setValue:desired[@"scheduleID"] forKey:@"ActiveScheduleID"];
                     [settings setValue:desired[SCDaemonSchedulePolicyRevisionKey] forKey:@"ActiveSchedulePolicyRevision"];
                     [settings setValue:desired[SCDaemonScheduleWeekKey] forKey:@"ActiveScheduleWeekKey"];
-                    [settings setValue:coupledEnd forKey:@"BlockEndDate"];
+                    [settings setValue:desired[@"approvedEndDate"] forKey:@"BlockEndDate"];
                 }
                 result[@"failed_stage"] = @"persist";
                 resultError = [settings syncSettingsAndWait:5];
@@ -2853,7 +2819,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     if (coupleActive) {
                         matches = matches && [[settings valueForKey:@"ActiveScheduleID"] isEqual:desired[@"scheduleID"]] &&
                             [[settings valueForKey:@"ActiveSchedulePolicyRevision"] isEqual:desired[SCDaemonSchedulePolicyRevisionKey]] &&
-                            [[settings valueForKey:@"BlockEndDate"] isEqual:coupledEnd];
+                            [[settings valueForKey:@"BlockEndDate"] isEqual:desired[@"approvedEndDate"]];
                     }
                     if (!matches) resultError = [SCErr errorWithCode:500
                         subDescription:@"Recurring calendar persistence did not verify"];
@@ -2878,9 +2844,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
     result[@"post_write_match"] = @YES;
     [[SCDaemon sharedDaemon] scheduleStateDidChangeWithTrigger:@"mutation"
         completion:^(NSDictionary *schedulerResult) {
-            // Carry the original end without hiding a physical apply failure.
-            BOOL reconciled = !applyError && ([schedulerResult[@"status"] isEqual:@"verified"] ||
-                (heldOver && [schedulerResult[@"status"] isEqual:@"deferred"]));
+            BOOL reconciled = !applyError && [schedulerResult[@"status"] isEqual:@"verified"];
             result[@"reconcile_succeeded"] = @(reconciled);
             result[@"outcome"] = reconciled ? @"verified" : @"stored";
             result[@"failed_stage"] = applyError ? @"active_apply" : (reconciled ? @"none" : @"reconcile");
@@ -2950,15 +2914,9 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             BOOL ownsActiveOccurrence = ownsActiveRecurring &&
                 [[settings valueForKey:@"ActiveScheduleCommitmentID"] isEqual:commitmentID] &&
                 [[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:generation];
-            if (ownsActiveOccurrence && [commitment[SCDaemonRecurringFollowsLocationTimeZoneKey] boolValue]) {
-                NSDictionary *desired = [SCDaemonScheduler recurringRecordAtDate:NSDate.date
-                    commitment:updatedCommitment activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
-                resultError = SCTravelEditConflict(commitment, updatedCommitment, desired,
-                    [settings valueForKey:@"BlockEndDate"], [settings valueForKey:@"ActiveBlocklist"]);
-            }
             NSString *activeScheduleID = [settings valueForKey:@"ActiveScheduleID"];
             BOOL activeSegmentFound = NO;
-            if (ownsActiveOccurrence && !resultError) {
+            if (ownsActiveOccurrence) {
                 for (NSDictionary *segment in commitment[@"segments"]) {
                     if (![segment[@"segmentID"] isEqual:activeScheduleID]) continue;
                     activeSegmentFound = [[settings valueForKey:@"ActiveSchedulePolicyRevision"]
@@ -2966,21 +2924,8 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     if (!activeSegmentFound ||
                         ![segment[SCDaemonScheduleSourceBundleIDsKey] containsObject:bundleID]) break;
                     result[@"failed_stage"] = @"active_apply";
-                    // A calendar save over a carried-over block leaves more
-                    // than this segment active; that is stricter, so accept it.
-                    // A requested entry among the extras is left out of the
-                    // expected list so it is applied again: it may be a
-                    // leftover from a failed write and not blocked yet.
-                    NSArray *activeEntries = [settings valueForKey:@"ActiveBlocklist"];
-                    NSMutableSet *extraEntries = [NSMutableSet setWithArray:activeEntries ?: @[]];
-                    BOOL activeCoversSegment = [[NSSet setWithArray:segment[@"blocklist"]]
-                        isSubsetOfSet:extraEntries];
-                    [extraEntries minusSet:[NSSet setWithArray:segment[@"blocklist"]]];
-                    [extraEntries intersectSet:[NSSet setWithArray:canonicalEntries]];
-                    NSMutableArray *expected = [activeEntries mutableCopy];
-                    [expected removeObjectsInArray:extraEntries.allObjects];
                     [SCDaemonBlockMethods appendEntriesToActiveBlocklistWhileHoldingDaemonLock:canonicalEntries
-                        matchingExistingBlocklist:activeCoversSegment ? expected : segment[@"blocklist"]
+                        matchingExistingBlocklist:segment[@"blocklist"]
                         resultReply:^(NSDictionary<NSString *, id> *activeResult, NSError *error) {
                             if (SCDaemonStoredPartialAppend(activeResult)) applyError = error;
                             else resultError = error;
@@ -2988,7 +2933,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     break;
                 }
             }
-            if (ownsActiveRecurring && !activeSegmentFound && !resultError) {
+            if (ownsActiveRecurring && !activeSegmentFound) {
                 resultError = [SCErr errorWithCode:403
                     subDescription:@"The active recurring occurrence did not match its commitment"];
             }
@@ -3048,8 +2993,6 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             finishReconcile(schedulerResult, error);
         }]) return;
         __block NSError *couplingError = nil;
-        BOOL runningBlockHasBundle = NO;
-        BOOL wantedNow = YES;
         if (!settings.settingsStateAvailableForEnforcement) {
             couplingError = [SCErr errorWithCode:SCSettingsStateUnavailableErrorCode];
         } else {
@@ -3062,17 +3005,11 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     [[settings valueForKey:@"ActiveBlockControllingUID"] unsignedIntValue] == self.clientUID &&
                     [[settings valueForKey:@"ActiveScheduleCommitmentID"] isEqual:commitmentID] &&
                     [[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:generation];
-                if (ownsActive) {
-                    NSDictionary *desired = [SCDaemonScheduler recurringRecordAtDate:NSDate.date
-                        commitment:current activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
-                    wantedNow = [desired[SCDaemonScheduleSourceBundleIDsKey] containsObject:bundleID];
-                }
                 for (NSDictionary *segment in ownsActive ? current[@"segments"] : @[]) {
                     if (![segment[@"segmentID"] isEqual:[settings valueForKey:@"ActiveScheduleID"]] ||
                         ![segment[SCDaemonSchedulePolicyRevisionKey]
                             isEqual:[settings valueForKey:@"ActiveSchedulePolicyRevision"]] ||
                         ![segment[SCDaemonScheduleSourceBundleIDsKey] containsObject:bundleID]) continue;
-                    runningBlockHasBundle = YES;
                     NSArray *activeEntries = [SCDaemonBlockMethods sanitizedBlocklistEntries:
                         [settings valueForKey:@"ActiveBlocklist"]];
                     NSArray *rootEntries = [SCDaemonBlockMethods
@@ -3102,11 +3039,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         }
         [[SCDaemon sharedDaemon] scheduleStateDidChangeWithTrigger:@"mutation"
                                                         completion:^(NSDictionary *finalResult) {
-            // Still deferred here means a block carried over a timezone
-            // change. It has the additions if it includes this bundle, and
-            // needs none if the bundle is not blocked at this time.
-            finishReconcile((runningBlockHasBundle || !wantedNow) && [finalResult[@"status"] isEqual:@"deferred"]
-                ? @{@"status": @"verified"} : finalResult, nil);
+            finishReconcile(finalResult, nil);
         }];
     }];
 }

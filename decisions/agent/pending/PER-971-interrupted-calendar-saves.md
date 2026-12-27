@@ -36,24 +36,8 @@ settings_persisted and active_verified true. Storage failures, authorization
 failures and weaker changes remain failures. No new fields are stored.
 See 263858a.
 
-## Shorter windows during a timezone handover
+## Resolved travel question
 
-PER-971 · Review requested on 27 December 2026
-
-The approved PER-444 travel amendment preserves an existing block until
-its original end or the start of local free time. The helper has one
-active end. Adding a site at 14:10 for 14:00–15:00 could therefore keep
-it blocked until 18:00 despite the new calendar showing 15:00.
-
-Keep the edit open if a newly applied target would outlast its selected
-window. Explain the running end before changing either record. A genuine
-gap in the destination schedule still releases the block, and a restriction
-that lasts through turnover can be saved. This avoids persisting a second
-set of deadlines. A dismissed or closed draft is not a queued change.
-See the PER-971 logbook for the controls and replay.
-
-The same check applies when adding a site to an existing bundle or
-scheduling a new window that would start during an uninterrupted
-handover. A new restriction must neither end late nor be silently skipped.
-The London to Paris replay on PER-971 covers both directions. See
-c6eabe9 and 58ff8ef.
+The draft-only response to a travel conflict in c6eabe9 and 58ff8ef
+is superseded by the [27 December user decision](../../human/PER-444-travel-timezone-contract.md).
+Only interrupted saves and durable partial additions remain pending.

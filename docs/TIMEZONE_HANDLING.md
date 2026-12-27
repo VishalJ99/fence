@@ -58,20 +58,14 @@ Location Services on a timer. If the Mac crosses a timezone while it stays
 awake and the weekly UI remains closed, the previous root-owned timezone
 remains in use until the next one-shot trigger.
 
-The helper saves an accepted timezone at once, even while a block is running.
+On an accepted location change, the helper recomputes the current segment
+in the new zone. It saves the zone and the owner's active boundary together.
+An unchanged segment keeps its rules and gets the local end time. A different
+segment uses the usual end and start path. A free period ends the block.
+An unsuccessful write restores the previous zone and deadline.
 
-| At the destination | Result |
-| --- | --- |
-| Nothing should be blocked now | The block ends and the timezone switches. |
-| The same things should be blocked | The timezone switches and blocking continues. |
-| Something different should be blocked | The timezone is saved at once. The running block carries on and the next block uses the new timezone. |
-| As above, but free time begins in the new timezone before the running block's end | The block ends when local free time begins. |
-
-If an edit would cause a new app or site restriction to start late or
-continue past its chosen end during this transition, Fence
-explains the conflict and leaves the editor open. The user can adjust the
-draft or save it again after the current block ends. No delayed save is
-queued. See the [PER-971 decision](../decisions/agent/pending/PER-971-interrupted-calendar-saves.md).
+A noon–18:00 block therefore runs from local noon until local 18:00.
+Adding WhatsApp for 14:00–15:00 does not extend it to 18:00.
 
 Timed breaks keep their absolute end. Protected Hours are evaluated in the new
 timezone as soon as it is saved.

@@ -1,6 +1,32 @@
 # PER-444: Travel timezone contract
 
-## Decision
+## Current decision · PER-971 · 27 December 2026
+
+Vishal clarified the travel rule after testing a 14:00–15:00 app addition.
+This supersedes the 24 December carry-over rule and the earlier exclusion
+of an offline time-zone map. The original history follows below.
+
+- Automatic travel is optional. In fixed mode, keep the zone used at Commit.
+- With automatic travel on, apply the entire timetable in the accepted
+  local zone immediately. A noon–18:00 block always means local noon–18:00.
+  Apply this to running blocks and new edits. Preserve the commitment lock
+  deadline and any absolute break end.
+- Prefer a reliable location. If Apple's lookup is unavailable, allow a
+  local map to translate a usable position. Never store a coordinate or use
+  an IP address. If detection fails, keep the last accepted zone.
+- Trust a manual choice at Commit when a fresh result is unavailable.
+  The person may confirm a previous zone or select a starting zone.
+  A choice made by hand is not a location-derived cache entry.
+- Once committed, give no manual override, including in Edit. Continue to
+  permit only stricter changes. The Mac's configured zone is relevant to
+  the clock mismatch notice only. Compare both UTC offsets for the same
+  instant. Show the time used for enforcement and the Mac's reading only
+  when they differ. Suggest Wi-Fi only when a new location is needed.
+
+See the [PER-971 replay](../../logbook/2026-12.md). The agreement concerns
+time zones. Both clocks still use the operating system's absolute time.
+
+## Original decision
 
 Recurring commitments use a root-owned timezone rather than the mutable macOS
 system timezone.

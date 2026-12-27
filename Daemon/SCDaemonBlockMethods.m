@@ -235,11 +235,10 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
     return comparable.array;
 }
 
-+ (BOOL)activeSettingsMatchScheduledRecord:(NSDictionary<NSString *, id> *)record
-                                scheduleID:(NSString *)scheduleID {
++ (BOOL)activeSettingsMatchScheduledRecord:(NSDictionary<NSString *, id> *)record {
     SCSettings *settings = [SCSettings sharedSettings];
     if (![SCBlockUtilities modernBlockIsRunning] ||
-        ![[settings valueForKey:@"ActiveScheduleID"] isEqual:scheduleID]) return NO;
+        ![[settings valueForKey:@"ActiveScheduleID"] isEqual:record[@"scheduleID"]]) return NO;
 
     NSArray *requested = [self comparableExistingBlocklistEntries:record[@"blocklist"] ?: @[]];
     NSArray *active = [self comparableExistingBlocklistEntries:[settings valueForKey:@"ActiveBlocklist"] ?: @[]];
@@ -377,8 +376,7 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
         endDate = currentRecord[@"approvedEndDate"];
         blockSettings = currentRecord[@"blockSettings"];
     }
-    if (scheduledRecord != nil && [self activeSettingsMatchScheduledRecord:scheduledRecord
-        scheduleID:scheduledRecord[@"scheduleID"]]) {
+    if (scheduledRecord != nil && [self activeSettingsMatchScheduledRecord:scheduledRecord]) {
         reply(nil);
         [self.daemonMethodLock unlock];
         return;
