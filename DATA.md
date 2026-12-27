@@ -28,3 +28,4 @@
 - `/etc/hosts.fence-backup` — temporary helper recovery copy approved in PER-971. Each supported VPN hosts file uses the same suffix. Generic `.bak` files do not belong to Fence.
 - `decisions/agent/pending/PER-971-network-cleanup.md` — scope of packet-filter cleanup and handling of partial removal.
 - `decisions/agent/pending/PER-971-active-protected-hours.md` — Apply and Cancel for changes to a protected range that cannot be shortened.
+- `decisions/agent/pending/PER-971-facebook-site-scope.md` — fixed provider ranges versus named website aliases.

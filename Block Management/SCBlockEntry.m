@@ -103,31 +103,7 @@
 - (NSArray<NSString *> *)relatedBlockEntries {
     if (self.isAppEntry || self.hostname.isValidIPAddress || [self.hostname isEqual:@"*"]) return @[];
     NSMutableArray *hosts = [NSMutableArray array];
-    if ([self belongsToDomain:@"facebook.com"]) {
-        // pulled list of facebook IP ranges from https://developers.facebook.com/docs/sharing/webmasters/crawler
-        // TODO: pull these automatically by running:
-        // whois -h whois.radb.net -- '-i origin AS32934' | grep ^route
-        // (looks like they now use 2 different AS numbers: https://www.facebook.com/peering/)
-        NSArray* facebookIPs = @[@"31.13.24.0/21",
-                                 @"31.13.64.0/18",
-                                 @"45.64.40.0/22",
-                                 @"66.220.144.0/20",
-                                 @"69.63.176.0/20",
-                                 @"69.171.224.0/19",
-                                 @"74.119.76.0/22",
-                                 @"102.132.96.0/20",
-                                 @"103.4.96.0/22",
-                                 @"129.134.0.0/16",
-                                 @"147.75.208.0/20",
-                                 @"157.240.0.0/16",
-                                 @"173.252.64.0/18",
-                                 @"179.60.192.0/22",
-                                 @"185.60.216.0/22",
-                                 @"185.89.216.0/22",
-                                 @"199.201.64.0/22",
-                                 @"204.15.20.0/22"];
-        [hosts addObjectsFromArray:facebookIPs];
-    }
+    if ([self.hostname isEqualToString:@"facebook.com"]) [hosts addObject:@"m.facebook.com"];
     if ([self belongsToDomain:@"twitter.com"]) [hosts addObject:@"api.twitter.com"];
     if ([self belongsToDomain:@"netflix.com"]) {
         [hosts addObjectsFromArray:@[@"assets.nflxext.com", @"codex.nflxext.com", @"nflxext.com"]];
