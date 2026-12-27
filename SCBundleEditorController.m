@@ -392,8 +392,8 @@
     panel.directoryURL = [NSURL fileURLWithPath:@"/Applications"];
     panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"com.apple.application-bundle"]];
     panel.message = self.isCommitted
-        ? @"Saving can immediately force-quit these apps in every signed-in account on this Mac. Save open work first."
-        : @"Choose apps to block. Fence can force-quit them in every signed-in account on this Mac.";
+        ? @"Saving may force-quit these apps immediately in your account. Save open work first."
+        : @"Choose apps to block in your Mac account. Save open work before blocking starts.";
 
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result == NSModalResponseOK) {

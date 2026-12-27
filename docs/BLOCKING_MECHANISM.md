@@ -260,7 +260,7 @@ SelfControl now supports blocking **applications** in addition to network destin
 | Decision | Rationale |
 |----------|-----------|
 | Singleton `[AppBlocker sharedBlocker]` | BlockManager is local var, gets deallocated after `finalizeBlock` |
-| libproc APIs (`proc_listpids`, `proc_pidpath`) | Daemon runs as root without GUI session, can't use NSWorkspace |
+| App ownership (PER-971) | The helper scans only the stored block owner's processes and checks real and effective UIDs before each signal. Missing ownership never targets all users. Website blocking remains system-wide. |
 | Bundle ID from `.app/Contents/Info.plist` | Reliable way to get CFBundleIdentifier from executable path |
 | Exclude Fence itself (PER-970) | The app pickers and daemon keep `org.eyebeam.Fence` available for Emergency Unlock, including when an existing list contains it. |
 

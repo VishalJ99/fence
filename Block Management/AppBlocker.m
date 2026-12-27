@@ -7,6 +7,7 @@
 //
 
 #import "AppBlocker.h"
+#import "SCSettings.h"
 #import "SCSentry.h"
 #import "SCDebugUtilities.h"
 #import <libproc.h>
@@ -20,6 +21,13 @@ static const uint64_t APP_BLOCK_POLL_LEEWAY_MS = 50;
 static const useconds_t APP_BLOCK_EXIT_POLL_INTERVAL_US = 20000;
 static const NSUInteger APP_BLOCK_TERM_POLL_ATTEMPTS = 13;
 static const NSUInteger APP_BLOCK_KILL_POLL_ATTEMPTS = 5;
+
+// A PID can change hands between enumeration and either signal.
+static BOOL SCProcessBelongsToOwner(pid_t pid, uid_t owner) {
+    struct proc_bsdshortinfo info;
+    return proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, sizeof(info)) == sizeof(info) &&
+        info.pbsi_uid == owner && info.pbsi_ruid == owner;
+}
 
 /// Returns NO once the original executable is no longer running at this PID.
 /// Comparing the path avoids treating a rapidly reused PID as the process we
@@ -214,8 +222,14 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
         return SCEmptyAppBlockerScanResult();
     }
 
-    // Get number of processes
-    int requiredBytes = proc_listpids(PROC_ALL_PIDS, 0, NULL, 0);
+    // Keep the block tied to its owner across fast user switching.
+    uid_t owner = [[[SCSettings sharedSettings] valueForKey:@"ActiveBlockControllingUID"] unsignedIntValue];
+    if (!owner) {
+        NSMutableDictionary *result = [SCEmptyAppBlockerScanResult() mutableCopy];
+        result[@"scan_error_code"] = @(EINVAL);
+        return result;
+    }
+    int requiredBytes = proc_listpids(PROC_UID_ONLY, owner, NULL, 0);
     if (requiredBytes <= 0) {
         NSLog(@"AppBlocker: Failed to get process count");
         scanErrorCode = errno != 0 ? errno : EIO;
@@ -244,7 +258,7 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
     }
 
     // Get actual list of PIDs
-    int actualBytes = proc_listpids(PROC_ALL_PIDS, 0, pids, requiredBytes);
+    int actualBytes = proc_listpids(PROC_UID_ONLY, owner, pids, requiredBytes);
     if (actualBytes <= 0) {
         scanErrorCode = errno != 0 ? errno : EIO;
         free(pids);
@@ -278,7 +292,7 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
         if (!bundleID) continue;
 
         // Check if this app should be blocked
-        if ([currentBlockedIDs containsObject:bundleID]) {
+        if ([currentBlockedIDs containsObject:bundleID] && SCProcessBelongsToOwner(pid, owner)) {
             attemptCount += 1;
             BOOL exited = NO;
             int termResult = kill(pid, SIGTERM);
@@ -290,7 +304,7 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
                 exited = YES;
             }
 
-            if (!exited) {
+            if (!exited && SCProcessBelongsToOwner(pid, owner)) {
                 // A successful kill(2) call only means the signal was queued.
                 // Escalate and verify disappearance before reporting success.
                 int forceResult = kill(pid, SIGKILL);

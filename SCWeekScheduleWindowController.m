@@ -1418,7 +1418,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         timezoneSummary];
     if (includesApps) {
         alert.informativeText = [alert.informativeText stringByAppendingString:
-            @"\n\nFence can force-quit blocked apps in every signed-in account on this Mac. Save open work first."];
+            @"\n\nFence can force-quit blocked apps in your account. Save open work first."];
     }
 
     CGFloat accessoryHeight = bundlesWithNoAllowBlocks.count > 0 ? 78 : 30;

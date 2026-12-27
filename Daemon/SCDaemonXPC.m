@@ -531,6 +531,11 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         NSLog(@"SCDaemonXPC: startBlock authorization accepted");
     }
 
+    if (self.clientUID && controllingUID != self.clientUID) {
+        reply([SCErr errorWithCode:403 subDescription:@"The block must belong to the requesting account"]);
+        return;
+    }
+
     // Recurring scheduler segments use the same low-level start primitive, so
     // keep this admission check at the manual/test XPC boundary.
     id recurringCommitments = [[SCSettings sharedSettings]
