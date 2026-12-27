@@ -1044,7 +1044,11 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [self reloadData];
         return;
     }
-    if (!self.hasScheduleEditChanges) return;
+    if (self.hasScheduleEditChanges) [self confirmScheduleEdit:nil];
+}
+
+- (void)confirmScheduleEdit:(nullable NSArray<NSString *> *)acknowledged {
+    SCScheduleManager *manager = SCScheduleManager.sharedManager;
     NSMutableArray<NSString *> *warnings = [NSMutableArray array];
     BOOL joining = NO;
     BOOL onBreak = manager.hasActiveTimedBreak && !manager.protectedHoursActiveNow;
@@ -1075,7 +1079,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 @"Saving can immediately force-quit apps from “%@” in %@. Save open work first.", bundle.name, manager.appBlockingScope]];
         }
     }
-    if (warnings.count) {
+    if (warnings.count && ![warnings isEqualToArray:acknowledged]) {
         NSAlert *alert = [NSAlert new];
         alert.alertStyle = NSAlertStyleWarning;
         alert.messageText = joining ? @"Add these bundles to this session?" : @"Start blocking apps now?";
@@ -1089,7 +1093,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [alert addButtonWithTitle:joining ? @"Save and Join" : @"Save and Block"];
         [alert addButtonWithTitle:@"Cancel"];
         [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
-            if (response == NSAlertFirstButtonReturn) [self saveScheduleEdit];
+            // A new app block can become immediate while this sheet is open.
+            if (response == NSAlertFirstButtonReturn) [self confirmScheduleEdit:warnings];
         }];
         return;
     }

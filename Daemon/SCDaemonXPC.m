@@ -2756,6 +2756,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                 [activeEnd isKindOfClass:[NSDate class]] && [activeEnd compare:now] == NSOrderedDescending;
             resultError = SCImmediateBlockConflict(commitment, updated);
             if (resultError) result[@"failed_stage"] = @"other_account";
+            BOOL unchangedTargets = NO;
             if (coupleActive) {
                 // A block carried over a timezone change is not the current
                 // local occurrence. Saving must not move its approved end.
@@ -2763,12 +2764,17 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
                 heldOver = ![current[@"scheduleID"] isEqual:[settings valueForKey:@"ActiveScheduleID"]] ||
                     ![current[@"approvedEndDate"] isEqual:activeEnd];
+                // An edit to another window only needs the new schedule metadata.
+                // Still reapply an exact retry or an unconfirmed active list.
+                unchangedTargets = !heldOver && ![current[@"scheduleID"] isEqual:desired[@"scheduleID"]] &&
+                    [current[@"blocklist"] isEqual:desired[@"blocklist"]] &&
+                    [current[@"blocklist"] isEqual:[settings valueForKey:@"ActiveBlocklist"]];
             }
             NSDate *coupledEnd = heldOver ? activeEnd : desired[@"approvedEndDate"];
             if (activeRecurring && !ownsActive) {
                 resultError = [SCErr errorWithCode:403 subDescription:@"The active recurring commitment changed"];
             }
-            if (coupleActive && resultError == nil) {
+            if (coupleActive && !unchangedTargets && resultError == nil) {
                 // Append before replacing root/provenance. A failed storage
                 // write may leave an extra strict physical union, never a gap.
                 // This also physically verifies exact retries.
