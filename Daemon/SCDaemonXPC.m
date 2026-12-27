@@ -1554,6 +1554,13 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         return;
     }
 
+    if ([SCBlockUtilities modernBlockIsRunning] && [settings boolForKey:@"IsTestBlock"]) {
+        [SCDaemonBlockMethods.daemonMethodLock unlock];
+        reply([result copy], [NSError errorWithDomain:kSelfControlErrorDomain code:403
+            userInfo:@{NSLocalizedDescriptionKey: @"Stop the test block before committing your schedule."}]);
+        return;
+    }
+
     __block BOOL conflict = NO;
     __block BOOL exactRetry = NO;
     __block BOOL postWriteMatch = NO;

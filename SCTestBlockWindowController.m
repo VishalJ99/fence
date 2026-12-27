@@ -75,6 +75,23 @@ typedef NS_ENUM(NSInteger, SCTestBlockState) {
     return self;
 }
 
+- (BOOL)resumeRunningTest {
+    SCSettings *settings = [SCSettings sharedSettings];
+    if (![settings boolForKey:@"BlockIsRunning"] || ![settings boolForKey:@"IsTestBlock"]) return NO;
+    if (self.currentState == SCTestBlockStateSetup) {
+        self.blocklist = [[settings valueForKey:@"ActiveBlocklist"] mutableCopy];
+        self.blockEndDate = [settings valueForKey:@"BlockEndDate"];
+        self.selectedDuration = MAX(1, self.blockEndDate.timeIntervalSinceNow);
+        [self transitionToActiveState];
+    }
+    return YES;
+}
+
+- (void)showWindow:(id)sender {
+    [self resumeRunningTest];
+    [super showWindow:sender];
+}
+
 - (void)dealloc {
     [self.updateTimer invalidate];
 }
@@ -520,9 +537,14 @@ typedef NS_ENUM(NSInteger, SCTestBlockState) {
                     self.startButton.title = @"Start Test Block";
 
                     NSAlert* alert = [[NSAlert alloc] init];
-                    alert.messageText = @"Failed to Start";
-                    alert.informativeText = error.localizedDescription ?: @"Could not start the test block.";
-                    [alert runModal];
+                    // The helper retains partially applied rules so they can be stopped.
+                    [[SCSettings sharedSettings] forceReloadFromDisk];
+                    BOOL running = [self resumeRunningTest];
+                    alert.messageText = running ? @"Some test rules may be active" : @"Failed to Start";
+                    alert.informativeText = running
+                        ? @"Fence couldn’t verify every rule. Click Stop Test to remove the test block."
+                        : (error.localizedDescription ?: @"Could not start the test block.");
+                    [alert beginSheetModalForWindow:self.window completionHandler:nil];
                 } else {
                     [self transitionToActiveState];
                 }

@@ -959,6 +959,10 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         self.commitmentLabel.textColor = manager.protectedHoursActiveNow
             ? [NSColor systemOrangeColor]
             : [NSColor secondaryLabelColor];
+    } else if ([SCBlockUtilities modernBlockIsRunning] && [[SCSettings sharedSettings] boolForKey:@"IsTestBlock"]) {
+        self.commitButton.title = @"Commit";
+        self.commitButton.enabled = NO;
+        self.commitmentLabel.stringValue = @"Stop the test block to commit";
     } else {
         self.commitButton.title = @"Commit";
         self.commitButton.enabled = manager.bundles.count > 0 &&

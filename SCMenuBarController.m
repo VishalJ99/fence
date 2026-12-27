@@ -329,13 +329,14 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
         self.timedBreakActionItem = breakAction;
     }
 
-    // Try Test Block - always show when not committed, grey out if block active
-    if (!manager.isCommitted) {
-        NSMenuItem *testBlockMenuItem = [[NSMenuItem alloc] initWithTitle:@"Try Test Block"
+    BOOL runningTest = blockIsRunning && isTestBlock;
+    if (!manager.isCommitted || runningTest) {
+        NSString *title = runningTest ? @"Show Test Block" : @"Try Test Block";
+        NSMenuItem *testBlockMenuItem = [[NSMenuItem alloc] initWithTitle:title
                                                                action:@selector(tryTestBlockClicked:)
                                                         keyEquivalent:@""];
         testBlockMenuItem.target = self;
-        testBlockMenuItem.enabled = !blockIsRunning;
+        testBlockMenuItem.enabled = !blockIsRunning || runningTest;
         [self.statusMenu addItem:testBlockMenuItem];
     }
 
@@ -877,7 +878,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 - (void)tryTestBlockClicked:(id)sender {
     // Don't open multiple windows
     if (self.testBlockWindowController) {
-        [self.testBlockWindowController.window makeKeyAndOrderFront:nil];
+        [self.testBlockWindowController showWindow:nil];
         [NSApp activateIgnoringOtherApps:YES];
         return;
     }
