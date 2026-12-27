@@ -10,7 +10,13 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+@protocol SCEditorDraft <NSObject>
+- (BOOL)hasUnsavedChanges;
+- (void)cancelClicked:(id)sender;
+@end
+
 @interface SCUIUtilities : NSObject
++ (void)closeEditor:(NSWindow *)sheet quitting:(BOOL)quit;
 
 #pragma mark - Frosted Glass Styling
 

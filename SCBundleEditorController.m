@@ -26,16 +26,8 @@
     BOOL cmdPressed = (flags & NSEventModifierFlagCommand) != 0;
     BOOL shiftPressed = (flags & NSEventModifierFlagShift) != 0;
 
-    // Cmd+Q = Quit (close sheet first, then terminate to avoid bonk)
-    if (cmdPressed && !shiftPressed && [chars isEqualToString:@"q"]) {
-        NSWindow *sheet = self.window;
-        NSWindow *parent = sheet.sheetParent;
-        if (parent) {
-            [parent endSheet:sheet];
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [NSApp terminate:nil];
-        });
+    if (cmdPressed && !shiftPressed && ([chars isEqual:@"q"] || [chars isEqual:@"w"])) {
+        [SCUIUtilities closeEditor:self.window quitting:[chars isEqual:@"q"]];
         return YES;
     }
 
@@ -46,7 +38,7 @@
 
 #pragma mark - SCBundleEditorController
 
-@interface SCBundleEditorController () <NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate>
+@interface SCBundleEditorController () <SCEditorDraft, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate>
 
 @property (nonatomic, strong, nullable) SCBlockBundle *bundle;
 @property (nonatomic, strong) SCBlockBundle *workingBundle;
@@ -71,8 +63,6 @@
 
 @property (nonatomic, strong) NSArray<NSView *> *colorViews;
 
-// Event monitor for click-outside-to-close
-@property (nonatomic, strong) id clickOutsideMonitor;
 
 @end
 
@@ -489,9 +479,14 @@
 
     if (!self.isCommitted) self.workingBundle.name = name;
 
-    [self removeClickOutsideMonitor];
     [self.delegate bundleEditor:self didSaveBundle:self.workingBundle];
     [self.window.sheetParent endSheet:self.window returnCode:NSModalResponseOK];
+}
+
+- (BOOL)hasUnsavedChanges {
+    return ![self.nameField.stringValue isEqualToString:self.workingBundle.name] ||
+        (self.isNewBundle ? self.workingBundle.entries.count > 0 :
+         ![self.workingBundle.toDictionary isEqual:self.bundle.toDictionary]);
 }
 
 - (void)cancelClicked:(id)sender {
@@ -499,7 +494,6 @@
 }
 
 - (void)closeEditor {
-    [self removeClickOutsideMonitor];
     [self.delegate bundleEditorDidCancel:self];
     [self.window.sheetParent endSheet:self.window returnCode:NSModalResponseCancel];
 }
@@ -507,60 +501,8 @@
 #pragma mark - NSWindowDelegate
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-    [self closeEditor];
-    return NO; // We handle closing via endSheet
-}
-
-#pragma mark - Click Outside Handling
-
-- (void)setupClickOutsideMonitor {
-    __weak typeof(self) weakSelf = self;
-    self.clickOutsideMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
-                                                                     handler:^NSEvent *(NSEvent *event) {
-        typeof(self) strongSelf = weakSelf;
-        if (!strongSelf) return event;
-
-        NSWindow *eventWindow = event.window;
-
-        // Don't close if click is in our window
-        if (eventWindow == strongSelf.window) {
-            return event;
-        }
-
-        // Don't close if click is in a panel (file picker, alert, etc.)
-        if ([eventWindow isKindOfClass:[NSPanel class]]) {
-            return event;
-        }
-
-        // Don't close if click is in an attached sheet (like our own alerts)
-        if (eventWindow.sheetParent != nil) {
-            return event;
-        }
-
-        // Don't close if there's no window (menu click, etc.)
-        if (eventWindow == nil) {
-            return event;
-        }
-
-        // Click was in the parent window - close the editor
-        if (eventWindow == strongSelf.window.sheetParent) {
-            [strongSelf closeEditor];
-            return nil; // Consume the event
-        }
-
-        return event;
-    }];
-}
-
-- (void)removeClickOutsideMonitor {
-    if (self.clickOutsideMonitor) {
-        [NSEvent removeMonitor:self.clickOutsideMonitor];
-        self.clickOutsideMonitor = nil;
-    }
-}
-
-- (void)dealloc {
-    [self removeClickOutsideMonitor];
+    [SCUIUtilities closeEditor:sender quitting:NO];
+    return NO;
 }
 
 #pragma mark - NSTableViewDataSource
@@ -601,15 +543,7 @@
     // Update button states based on committed state
     [self updateButtonStatesForCommittedState];
 
-    // Set up click-outside-to-close monitor
-    [self setupClickOutsideMonitor];
-
-    [parentWindow beginSheet:self.window completionHandler:^(NSModalResponse response) {
-        [self removeClickOutsideMonitor];
-        if (handler) {
-            handler(response);
-        }
-    }];
+    [parentWindow beginSheet:self.window completionHandler:handler];
 }
 
 @end

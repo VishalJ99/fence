@@ -4,6 +4,7 @@
 //
 
 #import "SCDayScheduleEditorController.h"
+#import "SCUIUtilities.h"
 
 // Constants for timeline view (scaled 33% larger)
 static const CGFloat kTimelineHeight = 533.0;  // 400 * 1.33
@@ -106,26 +107,9 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     BOOL cmdPressed = (flags & NSEventModifierFlagCommand) != 0;
     BOOL shiftPressed = (flags & NSEventModifierFlagShift) != 0;
 
-    // Cmd+Q = Quit (close sheet first, then terminate to avoid bonk)
-    if (cmdPressed && !shiftPressed && [chars isEqualToString:@"q"]) {
-        NSWindow *sheet = self.window;
-        NSWindow *parent = sheet.sheetParent;
-        if (parent) {
-            [parent endSheet:sheet];
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [NSApp terminate:nil];
-        });
+    if (cmdPressed && !shiftPressed && ([chars isEqual:@"q"] || [chars isEqual:@"w"])) {
+        [SCUIUtilities closeEditor:self.window quitting:[chars isEqual:@"q"]];
         return YES;
-    }
-
-    // Cmd+W = Close sheet
-    if (cmdPressed && !shiftPressed && [chars isEqualToString:@"w"]) {
-        NSWindowController *controller = self.window.windowController;
-        if ([controller respondsToSelector:@selector(cancelClicked:)]) {
-            [controller performSelector:@selector(cancelClicked:) withObject:nil];
-            return YES;
-        }
     }
 
     // Cmd+Shift+Z = Redo
@@ -708,7 +692,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
 #pragma mark - SCDayScheduleEditorController
 
-@interface SCDayScheduleEditorController ()
+@interface SCDayScheduleEditorController () <SCEditorDraft>
 
 @property (nonatomic, strong) SCBlockBundle *bundle;
 @property (nonatomic, assign) SCDayOfWeek day;
@@ -728,8 +712,6 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 @property (nonatomic, strong) NSDatePicker *endTimePicker;
 @property (nonatomic, assign) NSInteger editingBlockIndex;
 
-// Event monitor for click-outside-to-close
-@property (nonatomic, strong) id clickOutsideMonitor;
 
 @end
 
@@ -880,6 +862,10 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
     [self.delegate dayScheduleEditor:self didSaveSchedule:self.workingSchedule forDay:self.day];
     [self.window.sheetParent endSheet:self.window returnCode:NSModalResponseOK];
+}
+
+- (BOOL)hasUnsavedChanges {
+    return ![self.timelineView.allowedWindows isEqual:[self.schedule allowedWindowsForDay:self.day]];
 }
 
 - (void)cancelClicked:(id)sender {
@@ -1221,65 +1207,11 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     [self.timelineView removeBlockAtIndexWithUndo:blockIndex];
 }
 
-#pragma mark - Click Outside Handling
-
-- (void)setupClickOutsideMonitor {
-    __weak typeof(self) weakSelf = self;
-    self.clickOutsideMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
-                                                                     handler:^NSEvent *(NSEvent *event) {
-        typeof(self) strongSelf = weakSelf;
-        if (!strongSelf) return event;
-
-        NSWindow *eventWindow = event.window;
-
-        // Don't close if click is in our window
-        if (eventWindow == strongSelf.window) {
-            return event;
-        }
-
-        // Don't close if click is in a popover (time input, edit block)
-        if (strongSelf.timeInputPopover.isShown || strongSelf.editBlockPopover.isShown) {
-            return event;
-        }
-
-        // Don't close if click is in an alert
-        if ([eventWindow.className containsString:@"Alert"]) {
-            return event;
-        }
-
-        // Click is in parent window (the background) - close editor
-        if (eventWindow == strongSelf.window.sheetParent) {
-            [strongSelf cancelClicked:nil];
-            return nil; // Consume the event
-        }
-
-        return event;
-    }];
-}
-
-- (void)removeClickOutsideMonitor {
-    if (self.clickOutsideMonitor) {
-        [NSEvent removeMonitor:self.clickOutsideMonitor];
-        self.clickOutsideMonitor = nil;
-    }
-}
-
-- (void)dealloc {
-    [self removeClickOutsideMonitor];
-}
-
 #pragma mark - Sheet Presentation
 
 - (void)beginSheetModalForWindow:(NSWindow *)parentWindow
                completionHandler:(void (^)(NSModalResponse))handler {
-    [self setupClickOutsideMonitor];
-
-    [parentWindow beginSheet:self.window completionHandler:^(NSModalResponse response) {
-        [self removeClickOutsideMonitor];
-        if (handler) {
-            handler(response);
-        }
-    }];
+    [parentWindow beginSheet:self.window completionHandler:handler];
 }
 
 @end

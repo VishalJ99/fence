@@ -12,6 +12,25 @@
 
 @implementation SCUIUtilities
 
++ (void)closeEditor:(NSWindow *)sheet quitting:(BOOL)quit {
+    id<SCEditorDraft> editor = (id)sheet.windowController;
+    void (^close)(void) = ^{
+        [editor cancelClicked:sheet];
+        if (quit) dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+    };
+    if (![editor hasUnsavedChanges]) {
+        close();
+        return;
+    }
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = quit ? @"Quit and discard your changes?" : @"Discard your changes?";
+    [alert addButtonWithTitle:@"Keep Editing"];
+    [alert addButtonWithTitle:@"Discard Changes"];
+    [alert beginSheetModalForWindow:sheet completionHandler:^(NSModalResponse response) {
+        if (response == NSAlertSecondButtonReturn) close();
+    }];
+}
+
 + (void)confirmWebsite:(NSString *)input inWindow:(NSWindow *)window add:(void (^)(NSString *))add {
     NSString *text = [input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *canonical = [SCMiscUtilities canonicalBlockEntryFromString:text];
