@@ -76,9 +76,14 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 - (void)keyDown:(NSEvent *)event {
     unichar key = [[event charactersIgnoringModifiers] characterAtIndex:0];
 
-    // Handle Escape key - close the editor
-    if (key == 27) { // ESC key
-        // Find the window controller and trigger cancel
+    if (key == 27) {
+        if (self.isDragging || self.hasPendingEmptyAreaClick) {
+            [self cancelDragForEdit];
+            [self setNeedsDisplay:YES];
+            if (self.onWindowsChanged) self.onWindowsChanged();
+            return;
+        }
+        // Escape outside a drag cancels the sheet.
         NSWindowController *controller = self.window.windowController;
         if ([controller respondsToSelector:@selector(cancelClicked:)]) {
             [controller performSelector:@selector(cancelClicked:) withObject:nil];

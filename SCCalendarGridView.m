@@ -692,8 +692,15 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     [self reloadBlocks];
 }
 
+- (void)clearDragState {
+    self.hasPendingEmptyAreaClick = NO;
+    self.isDragging = NO;
+    self.isCreatingBlock = NO;
+    self.draggingRange = nil;
+    self.draggingBundleID = nil;
+}
+
 - (void)mouseUp:(NSEvent *)event {
-    // Reset pending empty area click state
     self.hasPendingEmptyAreaClick = NO;
 
     if (!self.isDragging) return;
@@ -704,13 +711,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     SCTimeRange *range = self.draggingRange;
     BOOL wasCreating = self.isCreatingBlock;
 
-    // Reset drag state BEFORE calling callback
-    // This ensures reloadBlocks (called inside handleScheduleUpdate) sees isDragging=NO
-    // and renders the final blocks correctly instead of the drag preview
-    self.isDragging = NO;
-    self.isCreatingBlock = NO;
-    self.draggingRange = nil;
-    self.draggingBundleID = nil;
+    [self clearDragState];
 
     // Apply the change using captured values
     if (bundleID && range && [range isValid]) {
@@ -1651,12 +1652,18 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     NSDictionary *preview = nil;
     NSView *marquee = nil;
     NSPoint origin = [self.columnsContainer convertPoint:event.locationInWindow fromView:nil];
-    BOOL dragged = NO;
+    BOOL dragged = NO, cancelled = NO;
+    NSMutableArray<NSEvent *> *deferredKeys = [NSMutableArray array];
     while (self.window) {
-        NSEvent *next = [self.window nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp
+        NSEvent *next = [self.window nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown
                                                untilDate:NSDate.distantFuture inMode:NSEventTrackingRunLoopMode dequeue:YES];
         if (!next) continue;
         if (next.type == NSEventTypeLeftMouseUp) break;
+        if (next.type == NSEventTypeKeyDown) {
+            if (next.keyCode == 53) { cancelled = YES; break; }
+            [deferredKeys addObject:next];
+            continue;
+        }
         NSPoint current = [column convertPoint:next.locationInWindow fromView:nil];
         if (!dragged && hypot(current.x - point.x, current.y - point.y) < kDragThreshold) continue;
         if (hit && !extending) {
@@ -1684,6 +1691,12 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
         dragged = YES;
     }
     [marquee removeFromSuperview];
+    for (NSEvent *key in deferredKeys.reverseObjectEnumerator) [NSApp postEvent:key atStart:YES];
+    if (cancelled) {
+        self.selectedWindows = [initial mutableCopy];
+        [self displaySchedules:self.schedules];
+        return YES;
+    }
     if (extending && !dragged && hitKey) {
         if ([self.selectedWindows containsObject:hitKey]) [self.selectedWindows removeObject:hitKey];
         else [self.selectedWindows addObject:hitKey];
@@ -1797,6 +1810,12 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 - (void)keyDown:(NSEvent *)event {
     // Escape key - progressive: first clear selection, THEN clear focus
     if (event.keyCode == 53) {  // Escape key
+        for (SCCalendarDayColumn *column in self.dayColumns) {
+            if (!column.isDragging && !column.hasPendingEmptyAreaClick) continue;
+            [column clearDragState];
+            [column reloadBlocks];
+            return;
+        }
         if ([self hasSelectedBlock]) {
             [self clearAllSelections];
         } else if (self.focusedBundleID) {
