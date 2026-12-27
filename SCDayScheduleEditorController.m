@@ -43,7 +43,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 @property (nonatomic, assign) NSPoint mouseDownPoint;
 @property (nonatomic, assign) CGFloat dragStartY;
 @property (nonatomic, assign) NSInteger dragStartMinutes;
-@property (nonatomic, strong, nullable) SCTimeRange *originalDragRange;
+@property (nonatomic, copy, nullable) NSArray<SCTimeRange *> *windowsBeforeDrag;
 
 - (NSInteger)minutesFromY:(CGFloat)y;
 - (CGFloat)yFromMinutes:(NSInteger)minutes;
@@ -148,80 +148,44 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     return NO;
 }
 
+// A drag can reorder or merge several windows. An array index no longer
+// identifies the user's edit after that happens.
+- (NSArray<SCTimeRange *> *)windowSnapshot {
+    return [[NSArray alloc] initWithArray:self.allowedWindows copyItems:YES];
+}
+
+- (void)restoreWindows:(NSArray<SCTimeRange *> *)windows {
+    [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
+    self.allowedWindows = [windows mutableCopy];
+    self.selectedBlockIndex = -1;
+    [self setNeedsDisplay:YES];
+    if (self.onWindowsChanged) self.onWindowsChanged();
+}
+
 - (void)addBlockWithUndo:(SCTimeRange *)block {
-    [[self.undoManager prepareWithInvocationTarget:self] removeBlockWithUndo:block];
+    [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
     [self.undoManager setActionName:@"Add Block"];
-
     [self.allowedWindows addObject:block];
-    [self setNeedsDisplay:YES];
-    if (self.onWindowsChanged) self.onWindowsChanged();
-}
-
-- (void)removeBlockWithUndo:(SCTimeRange *)block {
-    NSUInteger index = [self.allowedWindows indexOfObject:block];
-    if (index == NSNotFound) return;
-
-    [[self.undoManager prepareWithInvocationTarget:self] insertBlockWithUndo:[block copy] atIndex:index];
-    [self.undoManager setActionName:@"Delete Block"];
-
-    [self.allowedWindows removeObjectAtIndex:index];
-
-    // Clear or adjust selection
-    if (self.selectedBlockIndex == (NSInteger)index) {
-        self.selectedBlockIndex = -1;
-    } else if (self.selectedBlockIndex > (NSInteger)index) {
-        self.selectedBlockIndex--;
-    }
-
-    [self setNeedsDisplay:YES];
-    if (self.onWindowsChanged) self.onWindowsChanged();
-}
-
-- (void)insertBlockWithUndo:(SCTimeRange *)block atIndex:(NSUInteger)index {
-    [[self.undoManager prepareWithInvocationTarget:self] removeBlockAtIndexWithUndo:index];
-    [self.undoManager setActionName:@"Add Block"];
-
-    if (index <= self.allowedWindows.count) {
-        [self.allowedWindows insertObject:block atIndex:index];
-    } else {
-        [self.allowedWindows addObject:block];
-    }
     [self setNeedsDisplay:YES];
     if (self.onWindowsChanged) self.onWindowsChanged();
 }
 
 - (void)removeBlockAtIndexWithUndo:(NSUInteger)index {
     if (index >= self.allowedWindows.count) return;
-
-    SCTimeRange *block = [self.allowedWindows[index] copy];
-    [[self.undoManager prepareWithInvocationTarget:self] insertBlockWithUndo:block atIndex:index];
+    [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
     [self.undoManager setActionName:@"Delete Block"];
-
     [self.allowedWindows removeObjectAtIndex:index];
-
-    // Clear or adjust selection
-    if (self.selectedBlockIndex == (NSInteger)index) {
-        self.selectedBlockIndex = -1;
-    } else if (self.selectedBlockIndex > (NSInteger)index) {
-        self.selectedBlockIndex--;
-    }
-
+    self.selectedBlockIndex = -1;
     [self setNeedsDisplay:YES];
     if (self.onWindowsChanged) self.onWindowsChanged();
 }
 
 - (void)updateBlockAtIndex:(NSUInteger)index toStart:(NSString *)start end:(NSString *)end {
     if (index >= self.allowedWindows.count) return;
-
-    SCTimeRange *block = self.allowedWindows[index];
-    NSString *oldStart = [block.startTime copy];
-    NSString *oldEnd = [block.endTime copy];
-
-    [[self.undoManager prepareWithInvocationTarget:self] updateBlockAtIndex:index toStart:oldStart end:oldEnd];
+    [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
     [self.undoManager setActionName:@"Edit Block"];
-
-    block.startTime = start;
-    block.endTime = end;
+    self.allowedWindows[index].startTime = start;
+    self.allowedWindows[index].endTime = end;
     [self setNeedsDisplay:YES];
     if (self.onWindowsChanged) self.onWindowsChanged();
 }
@@ -469,7 +433,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
         self.isDragging = YES;
         self.draggingWindowIndex = clickedIndex;
-        self.originalDragRange = [window copy];
+        self.windowsBeforeDrag = self.windowSnapshot;
         self.dragStartY = point.y;
         self.dragStartMinutes = [self minutesFromY:point.y];
 
@@ -518,6 +482,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
             // Start creating new block via drag
             self.hasPendingEmptyAreaClick = NO;
 
+            self.windowsBeforeDrag = self.windowSnapshot;
             // Create the initial block
             NSInteger minutes = self.dragStartMinutes;
             SCTimeRange *newWindow = [SCTimeRange rangeWithStart:[self timeStringFromMinutes:minutes]
@@ -586,8 +551,9 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     } else if (self.draggingWholeBlock) {
         // Moving the whole block
         NSInteger deltaMinutes = minutes - [self snapToGrid:self.dragStartMinutes];
-        NSInteger originalStart = [self.originalDragRange startMinutes];
-        NSInteger originalEnd = [self.originalDragRange endMinutes];
+        SCTimeRange *original = self.windowsBeforeDrag[self.draggingWindowIndex];
+        NSInteger originalStart = original.startMinutes;
+        NSInteger originalEnd = original.endMinutes;
         NSInteger duration = originalEnd - originalStart;
 
         NSInteger newStart = originalStart + deltaMinutes;
@@ -604,7 +570,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
         }
 
         // Check commitment constraint - can only move within original bounds
-        if (self.isCommitted && self.originalDragRange) {
+        if (self.isCommitted) {
             // When committed, block can't be moved to allow more time
             // For simplicity, prevent all movement when committed
             return;
@@ -622,9 +588,8 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     // Reset pending empty area click state
     self.hasPendingEmptyAreaClick = NO;
 
-    NSInteger draggedIndex = self.draggingWindowIndex;
+    NSArray *previous = self.windowsBeforeDrag;
     BOOL wasCreatingNew = self.isCreatingNewBlock;
-    SCTimeRange *originalRange = self.originalDragRange;
 
     self.isDragging = NO;
     self.draggingWindowIndex = -1;
@@ -632,7 +597,8 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     self.draggingEndEdge = NO;
     self.draggingWholeBlock = NO;
     self.isCreatingNewBlock = NO;
-    self.originalDragRange = nil;
+    self.windowsBeforeDrag = nil;
+    if (!previous || [previous isEqualToArray:self.allowedWindows]) return;
 
     // Clean up any zero-duration windows
     NSMutableArray *toRemove = [NSMutableArray array];
@@ -643,33 +609,13 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     }
     [self.allowedWindows removeObjectsInArray:toRemove];
 
-    // Register undo for successful operations
-    if (wasCreatingNew && draggedIndex >= 0) {
-        // Find the block we just created (if it survived cleanup)
-        if (draggedIndex < (NSInteger)self.allowedWindows.count) {
-            SCTimeRange *newBlock = self.allowedWindows[draggedIndex];
-            if ([newBlock durationMinutes] >= 15) {
-                // Register undo for the new block
-                [[self.undoManager prepareWithInvocationTarget:self] removeBlockAtIndexWithUndo:draggedIndex];
-                [self.undoManager setActionName:@"Add Block"];
-            }
-        }
-    } else if (!wasCreatingNew && originalRange && draggedIndex >= 0 && draggedIndex < (NSInteger)self.allowedWindows.count) {
-        // We were editing an existing block - register undo for the change
-        SCTimeRange *currentBlock = self.allowedWindows[draggedIndex];
-        if (![currentBlock.startTime isEqualToString:originalRange.startTime] ||
-            ![currentBlock.endTime isEqualToString:originalRange.endTime]) {
-            [[self.undoManager prepareWithInvocationTarget:self]
-                updateBlockAtIndex:draggedIndex toStart:originalRange.startTime end:originalRange.endTime];
-            [self.undoManager setActionName:@"Move Block"];
-        }
-    }
-
-    [self setNeedsDisplay:YES];
-    if (self.onWindowsChanged) self.onWindowsChanged();
-
-    // Trigger live merge after drag completes
     if (self.onDragEnded) self.onDragEnded();
+    if (![previous isEqualToArray:self.allowedWindows]) {
+        [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:previous];
+        [self.undoManager setActionName:wasCreatingNew ? @"Add Block" : @"Move Block"];
+        self.selectedBlockIndex = -1;
+    }
+    [self setNeedsDisplay:YES];
 }
 
 - (void)updateTrackingAreas {
