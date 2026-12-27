@@ -973,7 +973,6 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 
 // Copy/paste state
 @property (nonatomic, copy, nullable) NSArray<SCTimeRange *> *copiedBlocks;
-@property (nonatomic, copy, nullable) NSString *copiedBundleID;
 @property (nonatomic, assign) SCDayOfWeek lastClickedDay;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableDictionary<NSNumber *, NSArray<NSNumber *> *> *> *activeEditWindowOrigins;
 
@@ -1355,7 +1354,6 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     [self clearAllSelections];
     _activeEditBaselineSchedules = [snapshot copy];
     self.copiedBlocks = nil;
-    self.copiedBundleID = nil;
     [self.undoManager removeAllActions];
     [self rebuildActiveEditWindowOrigins];
     [self reloadData];
@@ -1785,13 +1783,17 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
             [ranges addObject:[range copy]];
         }
         self.copiedBlocks = ranges;
-        self.copiedBundleID = first[@"bundle"];
         return YES;
     }
 
     if (cmdPressed && !shiftPressed && [chars isEqualToString:@"v"] && self.copiedBlocks.count) {
-        NSString *bundleID = self.focusedBundleID ?: self.copiedBundleID;
-        if (![self bundleForID:bundleID]) return NO;
+        NSString *bundleID = self.focusedBundleID;
+        if (!bundleID || ![self bundleForID:bundleID]) {
+            if ([self.delegate respondsToSelector:@selector(calendarGridDidAttemptInteractionWithoutFocus:)]) {
+                [self.delegate calendarGridDidAttemptInteractionWithoutFocus:self];
+            }
+            return YES;
+        }
         for (SCCalendarDayColumn *column in self.dayColumns) {
             if (column.day != self.lastClickedDay) continue;
             SCWeeklySchedule *schedule = [self.schedules[bundleID] copy] ?:
