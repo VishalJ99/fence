@@ -22,6 +22,9 @@
 @property (nonatomic, strong) NSButton *protectedHoursToggle;
 @property (nonatomic, strong) NSDatePicker *protectedStartPicker;
 @property (nonatomic, strong) NSDatePicker *protectedEndPicker;
+@property (nonatomic, strong) NSButton *applyHoursButton;
+@property (nonatomic, strong) NSButton *cancelHoursButton;
+@property (nonatomic, copy, nullable) NSArray *protectedHoursBaseline;
 @property (nonatomic, strong) NSTextField *protectedHoursStatusLabel;
 @property (nonatomic, assign) BOOL protectedHoursUpdateInFlight;
 @property (nonatomic, strong, nullable) NSTimer *stateRefreshTimer;
@@ -198,7 +201,7 @@
                                                       action:@selector(protectedHoursChanged:)];
 
     NSTextField *meaningLabel = [NSTextField wrappingLabelWithString:
-        @"During these hours, new breaks are unavailable, scheduled blocking overrides an active break, and a commitment cannot ordinarily be ended."];
+        @"During these hours you can’t take breaks or use End. Enabling or expanding them can interrupt a break and force-quit blocked apps immediately."];
     meaningLabel.font = [NSFont systemFontOfSize:11];
     meaningLabel.textColor = NSColor.secondaryLabelColor;
 
@@ -206,9 +209,13 @@
     NSTextField *endLabel = [NSTextField labelWithString:@"End:"];
     self.protectedStartPicker = [self timePicker];
     self.protectedEndPicker = [self timePicker];
+    self.cancelHoursButton = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancelHours:)];
+    self.applyHoursButton = [NSButton buttonWithTitle:@"Apply" target:self action:@selector(protectedHoursChanged:)];
+    self.cancelHoursButton.controlSize = self.applyHoursButton.controlSize = NSControlSizeSmall;
 
     NSStackView *timeRow = [NSStackView stackViewWithViews:@[
-        startLabel, self.protectedStartPicker, endLabel, self.protectedEndPicker
+        startLabel, self.protectedStartPicker, endLabel, self.protectedEndPicker,
+        self.cancelHoursButton, self.applyHoursButton
     ]];
     timeRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     timeRow.alignment = NSLayoutAttributeCenterY;
@@ -280,6 +287,7 @@
 
 - (void)viewWillDisappear {
     [super viewWillDisappear];
+    self.protectedHoursBaseline = nil;
     [self.stateRefreshTimer invalidate];
     self.stateRefreshTimer = nil;
 }
@@ -372,8 +380,14 @@
         ? [NSString stringWithFormat:@"Enable Protected Hours (%@ time)", city] : @"Enable Protected Hours";
     self.protectedHoursToggle.state = manager.protectedHoursEnabled
         ? NSControlStateValueOn : NSControlStateValueOff;
-    self.protectedStartPicker.dateValue = [self dateForMinuteOfDay:manager.protectedHoursStartMinute];
-    self.protectedEndPicker.dateValue = [self dateForMinuteOfDay:manager.protectedHoursEndMinute];
+    // The pickers hold the draft. Keep even a partially typed time through timer refreshes.
+    NSArray *baseline = [self lockedHoursBaseline:manager];
+    if (!baseline || ![baseline isEqual:self.protectedHoursBaseline]) {
+        self.protectedStartPicker.dateValue = [self dateForMinuteOfDay:manager.protectedHoursStartMinute];
+        self.protectedEndPicker.dateValue = [self dateForMinuteOfDay:manager.protectedHoursEndMinute];
+        self.protectedHoursBaseline = baseline;
+    }
+    self.cancelHoursButton.hidden = self.applyHoursButton.hidden = baseline == nil;
 
     BOOL canEdit = manager.canEditProtectedHours && !self.protectedHoursUpdateInFlight;
     self.protectedHoursToggle.enabled = !self.protectedHoursUpdateInFlight &&
@@ -385,10 +399,10 @@
     self.protectedEndPicker.enabled = canEditTimes;
     if (self.protectedHoursUpdateInFlight) {
         self.protectedHoursStatusLabel.stringValue = @"Updating…";
+    } else if (baseline) {
+        [self validateHoursDraft:manager];
     } else if (canStrictify) {
-        self.protectedHoursStatusLabel.stringValue = manager.protectedHoursEnabled
-            ? @"You can only expand this range during the commitment."
-            : @"You can configure the range and turn Protected Hours on during the commitment.";
+        self.protectedHoursStatusLabel.stringValue = @"You can configure the range and turn Protected Hours on during the commitment.";
     } else if (settingsLocked) {
         self.protectedHoursStatusLabel.stringValue = lockMessage;
     } else if (manager.protectedHoursActiveNow) {
@@ -421,12 +435,50 @@
     [self refreshFromManager];
 }
 
+- (NSArray *)lockedHoursBaseline:(SCScheduleManager *)manager {
+    if (!manager.canMakeProtectionSettingsStricter || !manager.protectedHoursEnabled ||
+        self.protectedHoursUpdateInFlight) return nil;
+    return @[manager.recurringCommitmentGeneration, @(manager.protectedHoursStartMinute),
+             @(manager.protectedHoursEndMinute), manager.recurringTimeZoneIdentifier];
+}
+
+- (BOOL)validateHoursDraft:(SCScheduleManager *)manager {
+    NSInteger start = [self minuteOfDayForDate:self.protectedStartPicker.dateValue];
+    NSInteger end = [self minuteOfDayForDate:self.protectedEndPicker.dateValue];
+    SCProtectedHoursRange proposed = SCNormalizeProtectedHoursRange(start, end);
+    SCProtectedHoursRange current = { manager.protectedHoursStartMinute, manager.protectedHoursEndMinute };
+    BOOL changed = start != current.startMinute || end != current.endMinute;
+    BOOL exact = proposed.startMinute == start && proposed.endMinute == end;
+    BOOL valid = exact && SCProtectedHoursUpdateIsNoWeaker(YES, current, YES, proposed);
+    self.cancelHoursButton.enabled = changed;
+    self.applyHoursButton.enabled = changed && valid;
+    if (!exact) {
+        self.protectedHoursStatusLabel.stringValue = @"Choose different start and end times in 15-minute steps.";
+    } else if (!valid) {
+        self.protectedHoursStatusLabel.stringValue = @"You can only expand the current range.";
+    } else {
+        self.protectedHoursStatusLabel.stringValue = @"You can only expand these hours. Changes lock in until you end the commitment.";
+    }
+    return self.applyHoursButton.enabled;
+}
+
+- (void)cancelHours:(id)sender {
+    self.protectedHoursBaseline = nil;
+    [self refreshFromManager];
+}
+
 - (void)protectedHoursChanged:(id)sender {
-    #pragma unused(sender)
     if (self.protectedHoursUpdateInFlight) return;
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
-    if (!manager.canEditProtectedHours) {
+    NSArray *baseline = [self lockedHoursBaseline:manager];
+    if (!manager.canEditProtectedHours || (baseline != self.protectedHoursBaseline &&
+        ![baseline isEqual:self.protectedHoursBaseline])) {
         [self refreshFromManager];
+        return;
+    }
+    if (baseline) {
+        if (![self validateHoursDraft:manager] || sender != self.applyHoursButton) return;
+    } else if (sender == self.applyHoursButton) {
         return;
     }
 
@@ -444,6 +496,8 @@
                                   endMinute:(NSInteger)endMinute {
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     self.protectedHoursUpdateInFlight = YES;
+    self.protectedHoursBaseline = nil;
+    self.cancelHoursButton.hidden = self.applyHoursButton.hidden = YES;
     self.protectedHoursToggle.enabled = NO;
     self.protectedStartPicker.enabled = NO;
     self.protectedEndPicker.enabled = NO;
