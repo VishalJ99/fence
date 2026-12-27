@@ -2476,11 +2476,11 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     return commitment;
 }
 
-- (NSDictionary *)recurringBlockSettings {
+- (NSDictionary *)approvedRecurringCommitment {
     NSString *commitmentID = self.recurringCommitmentDictionary[@"commitmentID"];
     if (!commitmentID) return nil;
     NSDictionary *approved = [[SCSettings sharedSettings] valueForKey:@"ApprovedRecurringScheduleCommitments"];
-    return approved[commitmentID][@"blockSettings"];
+    return approved[commitmentID];
 }
 
 - (BOOL)hasRecurringCommitment {
@@ -3249,6 +3249,20 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     return matches;
 }
 
+- (BOOL)travelDelaysChangeForBundle:(NSString *)bundleID {
+    SCSettings *settings = SCSettings.sharedSettings;
+    if (!self.recurringCommitmentFollowsLocationTimeZone || ![SCBlockUtilities modernBlockIsRunning] ||
+        ![[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:self.recurringCommitmentGeneration]) return NO;
+
+    NSDate *end = [settings valueForKey:@"BlockEndDate"];
+    NSCalendar *calendar = self.recurringCalendar;
+    NSDate *change = [[self recurringScheduleForBundleID:bundleID] nextStateChangeDateAfterDate:NSDate.date calendar:calendar];
+    if (!change || [change compare:end] != NSOrderedAscending) return NO;
+    // A gap before the running deadline releases the carried block normally.
+    return SCRecurringEffectiveSourceBundleIDsAtDate(change, self.approvedRecurringCommitment[@"segments"],
+        calendar, nil, NO, (SCProtectedHoursRange){0}).count > 0;
+}
+
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor **)color {
     if (self.hasRecurringCommitment && ![self isBundleProtected:bundle.bundleID]) {
         *color = NSColor.secondaryLabelColor;
@@ -3261,7 +3275,7 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     }
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
-    BOOL expand = [self.recurringBlockSettings[@"EvaluateCommonSubdomains"] boolValue];
+    BOOL expand = [self.approvedRecurringCommitment[@"blockSettings"][@"EvaluateCommonSubdomains"] boolValue];
     NSSet *items = [NSSet setWithArray:bundle.entries];
     NSMutableSet *blocked = [NSMutableSet set];
     NSString *source = nil;
@@ -3291,7 +3305,8 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     }
 
     // A single schedule's next change cannot predict access to shared items.
-    NSString *duration = shared ? @"now" : [self statusStringForBundleID:bundle.bundleID];
+    NSString *duration = (shared || [self travelDelaysChangeForBundle:bundle.bundleID])
+        ? @"now" : [self statusStringForBundleID:bundle.bundleID];
     if (!duration.length) return @"";
     return [NSString stringWithFormat:@"%@ %@", allowed ? @"allowed" : @"blocked", duration];
 }
@@ -3818,7 +3833,7 @@ static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
 }
 
 - (BOOL)blockAppsForAllUsers {
-    NSDictionary *settings = self.recurringBlockSettings;
+    NSDictionary *settings = self.approvedRecurringCommitment[@"blockSettings"];
     if (settings) return [settings[SCBlockAppsForAllUsersKey] ?: @YES boolValue];
     return [NSUserDefaults.standardUserDefaults boolForKey:SCBlockAppsForAllUsersKey];
 }

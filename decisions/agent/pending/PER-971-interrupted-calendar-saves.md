@@ -46,3 +46,8 @@ gap in the destination schedule still releases the block, and a restriction
 that lasts through turnover can be saved. This avoids persisting a second
 set of deadlines. A dismissed or closed draft is not a queued change.
 See the PER-971 logbook for the controls and replay.
+
+The same check applies when adding a site to an existing bundle or
+scheduling a new window that would start during an uninterrupted
+handover. A new restriction must neither end late nor be silently skipped.
+The London to Paris replay on PER-971 covers both directions.

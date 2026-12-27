@@ -483,11 +483,15 @@
     }
 
     SCScheduleManager *manager = SCScheduleManager.sharedManager;
-    if (self.isCommitted && self.hasUnsavedChanges && [SCBlockUtilities anotherAccountIsBlocking:getuid()] &&
-        ![manager wouldBundleBeAllowed:self.bundle.bundleID] && (!manager.hasActiveTimedBreak || manager.protectedHoursActiveNow)) {
+    BOOL changed = self.isCommitted && self.hasUnsavedChanges;
+    BOOL traveling = changed && [manager travelDelaysChangeForBundle:self.bundle.bundleID];
+    if (traveling || (changed && [SCBlockUtilities anotherAccountIsBlocking:getuid()] &&
+        ![manager wouldBundleBeAllowed:self.bundle.bundleID] && (!manager.hasActiveTimedBreak || manager.protectedHoursActiveNow))) {
         NSAlert *alert = [NSAlert new];
-        alert.messageText = @"Another Mac account has a block running";
-        alert.informativeText = @"Your additions would start blocking now. Save them when the other block ends.";
+        alert.messageText = traveling ? @"Your previous time zone’s block is still running"
+                                      : @"Another Mac account has a block running";
+        alert.informativeText = traveling ? @"New items can’t follow this bundle’s hours yet. Your changes are still here. Save when the current block ends."
+                                         : @"Your additions would start blocking now. Save them when the other block ends.";
         [alert beginSheetModalForWindow:self.window completionHandler:nil];
         return;
     }

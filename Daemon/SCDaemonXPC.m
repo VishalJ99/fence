@@ -197,26 +197,41 @@ static NSError *SCImmediateBlockConflict(NSDictionary *previous, NSDictionary *p
     }];
 }
 
-// One active block has one end. Before appending targets during a timezone
-// handover, check that they can stay until that end or the first local gap.
-static BOOL SCTravelWouldOverrunWindow(NSDictionary *commitment, NSDictionary *desired,
-                                      NSDate *activeEnd, NSArray *activeEntries) {
+// Until the running block ends or local free time starts, the helper can
+// add targets now but cannot start or release them at an intermediate boundary.
+static NSError *SCTravelEditConflict(NSDictionary *previous, NSDictionary *updated,
+                                      NSDictionary *desired, NSDate *activeEnd, NSArray *activeEntries) {
     NSDate *boundary = desired[@"approvedEndDate"];
-    if ([boundary compare:activeEnd] != NSOrderedAscending) return NO;
-    NSMutableSet *additions = [NSMutableSet setWithArray:desired[@"blocklist"]];
-    [additions minusSet:[NSSet setWithArray:activeEntries]];
-    if (!additions.count) return NO;
-
-    NSArray *records = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
-        commitments:@[commitment] calendar:SCDaemonRecurringCalendar(commitment)];
-    for (NSDictionary *next in records) {
+    if (!boundary || [boundary compare:activeEnd] != NSOrderedAscending) return nil;
+    NSMutableSet *addedNow = [NSMutableSet setWithArray:desired[@"blocklist"]];
+    [addedNow minusSet:[NSSet setWithArray:activeEntries]];
+    NSCalendar *calendar = SCDaemonRecurringCalendar(updated);
+    NSArray *before = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
+        commitments:@[previous] calendar:calendar];
+    NSArray *after = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
+        commitments:@[updated] calendar:calendar];
+    for (NSDictionary *next in after) {
         NSDate *start = next[@"approvedStartDate"];
         if ([start compare:boundary] == NSOrderedAscending) continue;
         if (![start isEqual:boundary] || [start compare:activeEnd] != NSOrderedAscending) break;
-        if (![additions isSubsetOfSet:[NSSet setWithArray:next[@"blocklist"]]]) return YES;
+        NSDictionary *prior = [SCDaemonScheduler desiredScheduleRecordAtDate:start records:before];
+        NSMutableSet *later = [NSMutableSet setWithArray:next[@"blocklist"]];
+        BOOL endsEarly = ![addedNow isSubsetOfSet:later];
+        [later minusSet:addedNow];
+        [later minusSet:[NSSet setWithArray:activeEntries]];
+        [later minusSet:[NSSet setWithArray:prior[@"blocklist"] ?: @[]]];
+        if (endsEarly || later.count) {
+            NSDateFormatter *clock = [NSDateFormatter new];
+            clock.timeZone = calendar.timeZone;
+            clock.dateFormat = @"EEE h:mma z";
+            NSString *message = [NSString stringWithFormat:
+                @"A block from your previous time zone runs until %@. Fence can’t apply the hours you chose while it’s running. Adjust the hours or try again when it ends.",
+                [clock stringFromDate:activeEnd]];
+            return [NSError errorWithDomain:kSelfControlErrorDomain code:409 userInfo:@{NSLocalizedDescriptionKey: message}];
+        }
         boundary = next[@"approvedEndDate"];
     }
-    return NO;
+    return nil;
 }
 
 static BOOL SCDaemonWeekKeyIsValid(id value) {
@@ -2791,15 +2806,9 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     [current[@"blocklist"] isEqual:desired[@"blocklist"]] &&
                     [current[@"blocklist"] isEqual:[settings valueForKey:@"ActiveBlocklist"]];
             }
-            if (heldOver && SCTravelWouldOverrunWindow(updated, desired, activeEnd, [settings valueForKey:@"ActiveBlocklist"])) {
-                NSDateFormatter *clock = [NSDateFormatter new];
-                clock.timeZone = SCDaemonRecurringCalendar(updated).timeZone;
-                clock.dateFormat = @"EEE h:mma z";
-                NSString *message = [NSString stringWithFormat:
-                    @"Your previous time zone’s block runs until %@. Saving now would keep new items blocked past the time you chose. Your draft is still open. Adjust the hours or try again after that block ends.",
-                    [clock stringFromDate:activeEnd]];
-                resultError = [NSError errorWithDomain:kSelfControlErrorDomain code:409
-                    userInfo:@{NSLocalizedDescriptionKey: message}];
+            if (heldOver) {
+                resultError = SCTravelEditConflict(commitment, updated, desired, activeEnd,
+                    [settings valueForKey:@"ActiveBlocklist"]);
             }
             if (resultError) result[@"failed_stage"] = @"schedule_conflict";
             NSDate *coupledEnd = heldOver ? activeEnd : desired[@"approvedEndDate"];
@@ -2941,9 +2950,15 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             BOOL ownsActiveOccurrence = ownsActiveRecurring &&
                 [[settings valueForKey:@"ActiveScheduleCommitmentID"] isEqual:commitmentID] &&
                 [[settings valueForKey:@"ActiveScheduleGeneration"] isEqual:generation];
+            if (ownsActiveOccurrence && [commitment[SCDaemonRecurringFollowsLocationTimeZoneKey] boolValue]) {
+                NSDictionary *desired = [SCDaemonScheduler recurringRecordAtDate:NSDate.date
+                    commitment:updatedCommitment activeBreaks:[settings valueForKey:@"ActiveScheduleBreaks"]];
+                resultError = SCTravelEditConflict(commitment, updatedCommitment, desired,
+                    [settings valueForKey:@"BlockEndDate"], [settings valueForKey:@"ActiveBlocklist"]);
+            }
             NSString *activeScheduleID = [settings valueForKey:@"ActiveScheduleID"];
             BOOL activeSegmentFound = NO;
-            if (ownsActiveOccurrence) {
+            if (ownsActiveOccurrence && !resultError) {
                 for (NSDictionary *segment in commitment[@"segments"]) {
                     if (![segment[@"segmentID"] isEqual:activeScheduleID]) continue;
                     activeSegmentFound = [[settings valueForKey:@"ActiveSchedulePolicyRevision"]
@@ -2973,7 +2988,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     break;
                 }
             }
-            if (ownsActiveRecurring && !activeSegmentFound) {
+            if (ownsActiveRecurring && !activeSegmentFound && !resultError) {
                 resultError = [SCErr errorWithCode:403
                     subDescription:@"The active recurring occurrence did not match its commitment"];
             }

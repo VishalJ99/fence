@@ -264,6 +264,9 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 /// still have the previous timezone's targets until its approved end.
 @property (nonatomic, readonly) NSArray<NSString *> *displayedBlocklist;
 
+/// The displayed bundle cannot switch at its local boundary during a travel handover.
+- (BOOL)travelDelaysChangeForBundle:(NSString *)bundleID;
+
 /// The menu and calendar show effective access, including items shared with other bundles.
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor * _Nonnull * _Nonnull)color;
 
