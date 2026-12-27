@@ -1641,6 +1641,12 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
             [self reloadData];
             return;
         }
+        // Protected Hours may have moved into the selected break while the sheet was open.
+        NSString *shownOption = alert.buttons[response - NSAlertFirstButtonReturn].title;
+        if (![shownOption isEqualToString:[manager breakOptionForMinutes:minutes]]) {
+            [self breakButtonClicked:nil];
+            return;
+        }
 
         self.breakButton.title = @"Starting Break…";
         self.breakButton.enabled = NO;
