@@ -90,6 +90,7 @@ static BOOL const kUseCalendarUI = YES;
 @property (nonatomic, strong, nullable) NSMutableDictionary<NSString *, SCWeeklySchedule *> *scheduleEditDraft;
 @property (nonatomic, copy, nullable) NSString *scheduleEditGeneration;
 @property (nonatomic) BOOL scheduleEditSaving;
+@property (nonatomic) BOOL commitInFlight;
 @property (nonatomic, strong) NSView *statusView;
 @property (nonatomic, strong) NSStackView *statusStackView;
 @property (nonatomic, strong) SCWeekGridView *weekGridView;
@@ -583,7 +584,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 - (void)reloadData {
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     self.currentWeekOffset = 0;
-    BOOL editingLocked = manager.hasRecurringCommitment || manager.recurringScheduleMigrationNeedsChoice;
+    BOOL editingLocked = self.commitInFlight || manager.hasRecurringCommitment || manager.recurringScheduleMigrationNeedsChoice;
     if (self.scheduleEditBaseline != nil &&
         (!manager.hasRecurringCommitment ||
          ![self.scheduleEditGeneration isEqualToString:manager.recurringCommitmentGeneration])) {
@@ -612,6 +613,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         self.bundleSidebar.selectedBundleID = self.focusedBundleID;
         self.bundleSidebar.schedules = scheduleDict;
         self.bundleSidebar.isCommitted = editingLocked;
+        self.bundleSidebar.saving = self.commitInFlight || self.scheduleEditSaving;
         [self.bundleSidebar reloadData];
 
         self.calendarGridView.bundles = manager.bundles;
@@ -932,7 +934,11 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         self.breakButton.enabled = manager.canBeginTimedBreak;
     }
 
-    if (hasRecurringCommitment && manager.isRecurringCommitmentLockActive) {
+    if (self.commitInFlight) {
+        self.commitButton.title = @"Committing…";
+        self.commitButton.enabled = NO;
+        self.commitmentLabel.stringValue = @"Saving with the Fence helper";
+    } else if (hasRecurringCommitment && manager.isRecurringCommitmentLockActive) {
         self.commitButton.title = @"Committed ✓";
         self.commitButton.enabled = NO;
         NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
@@ -1001,7 +1007,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     self.scheduleEditRulesView.hidden = !editing;
     self.statusStackView.hidden = editing;
     self.resetScheduleEditButton.enabled = self.hasScheduleEditChanges && !self.scheduleEditSaving;
-    self.settingsButton.enabled = !editing;
+    self.settingsButton.enabled = !editing && !self.commitInFlight;
     // Keep the draft surface focused on editing, as on iOS. Session actions
     // return when Save or Cancel takes the user back to the schedule.
     self.commitButton.hidden = editing;
@@ -1432,9 +1438,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 return;
             }
             NSString *timeZoneIdentifier = commitTimeZoneIdentifier;
-            self.commitButton.title = @"Committing…";
-            self.commitButton.enabled = NO;
-            self.commitmentLabel.stringValue = @"Saving with the Fence helper";
+            self.commitInFlight = YES;
+            [self reloadData];
             NSInteger days = durationPopUp.indexOfSelectedItem + 1;
             __weak typeof(self) weakSelf = self;
             [manager commitRecurringScheduleForDays:days
@@ -1444,6 +1449,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 typeof(self) strongSelf = weakSelf;
                 if (strongSelf == nil) return;
 
+                strongSelf.commitInFlight = NO;
                 [strongSelf reloadData];
                 [strongSelf.window makeKeyAndOrderFront:nil];
                 [NSApp activateIgnoringOtherApps:YES];

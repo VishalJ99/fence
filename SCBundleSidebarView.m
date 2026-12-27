@@ -258,6 +258,7 @@ static const CGFloat kHeaderHeight = 30.0;
 }
 
 - (void)reloadData {
+    self.addButton.enabled = !self.saving;
     self.sessionLegend.hidden = self.protectedBundleIDs.count == 0;
     // Remove old pill views
     for (SCBundlePillView *pill in self.pillViews) {
@@ -279,6 +280,7 @@ static const CGFloat kHeaderHeight = 30.0;
         pill.isSelected = [bundle.bundleID isEqualToString:self.selectedBundleID];
 
         pill.isCommitted = [self.protectedBundleIDs containsObject:bundle.bundleID];
+        pill.editButton.enabled = !self.saving;
 
         [self.pillContainer addSubview:pill];
         [self.pillViews addObject:pill];
@@ -329,6 +331,7 @@ static const CGFloat kHeaderHeight = 30.0;
 }
 
 - (void)pillDoubleClicked:(SCBundlePillView *)pill {
+    if (self.saving) return;
     if ([self.delegate respondsToSelector:@selector(bundleSidebar:didRequestEditBundle:)]) {
         [self.delegate bundleSidebar:self didRequestEditBundle:pill.bundle];
     }
@@ -369,7 +372,6 @@ static const CGFloat kHeaderHeight = 30.0;
 
 - (void)setIsCommitted:(BOOL)isCommitted {
     _isCommitted = isCommitted;
-    self.addButton.enabled = YES;
     self.addButton.toolTip = @"Create a bundle of apps and websites.";
 }
 

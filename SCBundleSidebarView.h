@@ -40,6 +40,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Whether editing is locked (committed state)
 @property (nonatomic, assign) BOOL isCommitted;
+@property (nonatomic, assign) BOOL saving;
 
 /// Membership remains protected until the commitment is explicitly ended.
 @property (nonatomic, copy) NSSet<NSString *> *protectedBundleIDs;
