@@ -2116,12 +2116,24 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
 
     if (editor.isNewBundle) {
+        // A drag after Add must never silently edit the previously selected row.
+        self.focusedBundleID = nil;
         [manager addBundle:bundle];
-    } else {
+    } else if (manager.hasRecurringCommitment) {
         [manager updateBundle:bundle];
+    } else {
+        [self saveBundleWithUndo:bundle];
     }
 
     self.bundleEditorController = nil;
+}
+
+- (void)saveBundleWithUndo:(SCBlockBundle *)bundle {
+    SCScheduleManager *manager = SCScheduleManager.sharedManager;
+    SCBlockBundle *previous = [manager bundleWithID:bundle.bundleID];
+    if (!previous || [previous.toDictionary isEqual:bundle.toDictionary]) return;
+    [[self.calendarGridView.undoManager prepareWithInvocationTarget:self] saveBundleWithUndo:[previous copy]];
+    [manager updateBundle:bundle];
 }
 
 - (void)bundleEditorDidCancel:(SCBundleEditorController *)editor {
