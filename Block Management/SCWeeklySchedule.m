@@ -4,6 +4,7 @@
 //
 
 #import "SCWeeklySchedule.h"
+#import "SCRecurringScheduleCompiler.h"
 
 static BOOL SCActiveEditTimeIsCanonical(NSString *time) {
     if (![time isKindOfClass:NSString.class] || time.length != 5 || [time characterAtIndex:2] != ':') return NO;
@@ -309,46 +310,22 @@ static BOOL SCMatchActiveEditWindow(NSUInteger proposedIndex,
 
 - (nullable NSDate *)nextStateChangeDateAfterDate:(NSDate *)date
                                          calendar:(NSCalendar *)calendar {
-    BOOL currentlyAllowed = [self isAllowedAtDate:date calendar:calendar];
-    NSDateComponents *nowComponents = [calendar
-        components:(NSCalendarUnitWeekday | NSCalendarUnitHour | NSCalendarUnitMinute)
-          fromDate:date];
-    SCDayOfWeek today = (SCDayOfWeek)(nowComponents.weekday - 1);
-    NSInteger currentMinutes = nowComponents.hour * 60 + nowComponents.minute;
-
-    // Include the same weekday next week after its final window has ended.
-    for (NSInteger dayOffset = 0; dayOffset <= 7; dayOffset++) {
-        SCDayOfWeek checkDay = (today + dayOffset) % 7;
-        NSArray<SCTimeRange *> *windows = [self allowedWindowsForDay:checkDay];
-
-        NSInteger startMinute = (dayOffset == 0) ? currentMinutes + 1 : 0;
-
-        for (NSInteger minute = startMinute; minute < 24 * 60; minute++) {
-            BOOL allowedAtMinute = NO;
-            for (SCTimeRange *window in windows) {
-                if (window.startMinutes <= minute && minute < window.endMinutes) {
-                    allowedAtMinute = YES;
-                    break;
-                }
-            }
-
-            if (allowedAtMinute != currentlyAllowed) {
-                // Found a state change
-                NSDate *targetDate = [calendar dateByAddingUnit:NSCalendarUnitDay
-                                                          value:dayOffset
-                                                         toDate:date
-                                                        options:0];
-
-                NSDateComponents *targetComponents = [calendar components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay)
-                                                                 fromDate:targetDate];
-                targetComponents.hour = minute / 60;
-                targetComponents.minute = minute % 60;
-
-                return [calendar dateFromComponents:targetComponents];
+    BOOL inside = [self isAllowedAtDate:date calendar:calendar];
+    NSDate *today = [calendar startOfDayForDate:date];
+    for (NSInteger offset = 0; offset <= 7; offset++) {
+        NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:offset toDate:today options:0];
+        SCDayOfWeek weekday = [calendar component:NSCalendarUnitWeekday fromDate:day] - 1;
+        NSDate *next = nil;
+        for (SCTimeRange *range in [self allowedWindowsForDay:weekday]) {
+            for (NSDateInterval *interval in SCWallClockIntervals(day, range.startMinutes, range.endMinutes, calendar)) {
+                NSDate *boundary = inside ? interval.endDate : interval.startDate;
+                if ([boundary compare:date] != NSOrderedDescending ||
+                    (next && [boundary compare:next] != NSOrderedAscending)) continue;
+                if ([self isAllowedAtDate:boundary calendar:calendar] != inside) next = boundary;
             }
         }
+        if (next) return next;
     }
-
     return nil;
 }
 

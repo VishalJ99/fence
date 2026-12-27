@@ -238,6 +238,25 @@
     }
 }
 
+- (void)testLondonClockChangesRepeatOrSkipOnlyTheAffectedMinutes {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone timeZoneWithName:@"Europe/London"];
+    NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
+    NSDate *autumn = [iso dateFromString:@"2027-10-30T23:00:00Z"]; // Sunday midnight BST
+    NSArray<NSDateInterval *> *twice = SCWallClockIntervals(autumn, 75, 105, calendar);
+    XCTAssertEqual(twice.count, 2U);
+    XCTAssertEqualObjects(twice.firstObject.startDate, [iso dateFromString:@"2027-10-31T00:15:00Z"]);
+    XCTAssertEqualObjects(twice.lastObject.endDate, [iso dateFromString:@"2027-10-31T01:45:00Z"]);
+    XCTAssertEqual(twice.firstObject.duration, 1800);
+    XCTAssertEqual(twice.lastObject.duration, 1800);
+    NSArray<NSDateInterval *> *continuous = SCWallClockIntervals(autumn, 0, 180, calendar);
+    XCTAssertEqual(continuous.count, 1U);
+    XCTAssertEqual(continuous.firstObject.duration, 4 * 3600);
+    NSDate *spring = [iso dateFromString:@"2027-03-28T00:00:00Z"];
+    XCTAssertEqual(SCWallClockIntervals(spring, 75, 105, calendar).count, 0U);
+    XCTAssertEqual(SCWallClockIntervals(spring, 0, 180, calendar).firstObject.duration, 2 * 3600);
+}
+
 - (void)testBlockStatusUsesTheEnforcementBoundary {
     SCWeeklySchedule *schedule = [SCWeeklySchedule emptyScheduleForBundleID:NSUUID.UUID.UUIDString];
     [schedule setAllowedWindows:@[[SCTimeRange rangeWithStart:@"09:00" end:@"10:00"]] forDay:SCDayOfWeekMonday];

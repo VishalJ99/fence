@@ -4,6 +4,7 @@
 //
 
 #import "SCDaemonScheduler.h"
+#import "SCRecurringScheduleCompiler.h"
 #include <math.h>
 #include <time.h>
 
@@ -107,19 +108,6 @@ static NSDate *SCDaemonSchedulerStartOfMondayWeek(NSDate *date, NSCalendar *cale
     NSInteger weekday = [calendar component:NSCalendarUnitWeekday fromDate:startOfDay];
     NSInteger daysSinceMonday = (weekday + 5) % 7;
     return [calendar dateByAddingUnit:NSCalendarUnitDay value:-daysSinceMonday toDate:startOfDay options:0];
-}
-
-static NSDate *SCDaemonSchedulerDateForMinuteOfWeek(NSInteger minuteOfWeek,
-                                                     NSDate *weekStart,
-                                                     NSCalendar *calendar) {
-    NSInteger dayOffset = minuteOfWeek / (24 * 60);
-    NSInteger minuteOfDay = minuteOfWeek % (24 * 60);
-    NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:dayOffset toDate:weekStart options:0];
-    return [calendar dateBySettingHour:minuteOfDay / 60
-                                minute:minuteOfDay % 60
-                                second:0
-                                ofDate:day
-                               options:NSCalendarMatchNextTimePreservingSmallerUnits];
 }
 
 static NSString *SCDaemonSchedulerWeekKey(NSDate *weekStart, NSCalendar *calendar) {
@@ -521,27 +509,26 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
                                                    options:0];
             NSString *weekKey = SCDaemonSchedulerWeekKey(weekStart, calendar);
             for (NSDictionary *segment in segments) {
-                NSDate *start = SCDaemonSchedulerDateForMinuteOfWeek(
-                    [segment[@"startMinuteOfWeek"] integerValue], weekStart, calendar);
-                NSDate *end = SCDaemonSchedulerDateForMinuteOfWeek(
-                    [segment[@"endMinuteOfWeek"] integerValue], weekStart, calendar);
-                if (start == nil || end == nil || [end compare:start] != NSOrderedDescending) continue;
-                [records addObject:@{
-                    SCDaemonSchedulerRecordIDKey: segment[@"segmentID"],
-                    SCDaemonScheduleSchemaVersionKey: @3,
-                    SCDaemonScheduleWeekKey: weekKey,
-                    SCDaemonScheduleCommitmentIDKey: commitment[@"commitmentID"],
-                    SCDaemonScheduleGenerationKey: commitment[@"generation"],
-                    SCDaemonSchedulePolicyRevisionKey: segment[SCDaemonSchedulePolicyRevisionKey],
-                    SCDaemonScheduleSourceBundleIDsKey: segment[SCDaemonScheduleSourceBundleIDsKey],
-                    SCDaemonSchedulerBlocklistKey: segment[@"blocklist"],
-                    @"isAllowlist": segment[@"isAllowlist"],
-                    SCDaemonSchedulerBlockSettingsKey: commitment[@"blockSettings"],
-                    SCDaemonSchedulerOwnerKey: commitment[@"controllingUID"],
-                    SCDaemonSchedulerStartKey: start,
-                    SCDaemonSchedulerEndKey: end,
-                    SCDaemonSchedulerRecurringMarkerKey: @YES,
-                }];
+                NSInteger start = [segment[@"startMinuteOfWeek"] integerValue];
+                NSInteger end = [segment[@"endMinuteOfWeek"] integerValue];
+                for (NSDateInterval *interval in SCWallClockIntervals(weekStart, start, end, calendar)) {
+                    [records addObject:@{
+                        SCDaemonSchedulerRecordIDKey: segment[@"segmentID"],
+                        SCDaemonScheduleSchemaVersionKey: @3,
+                        SCDaemonScheduleWeekKey: weekKey,
+                        SCDaemonScheduleCommitmentIDKey: commitment[@"commitmentID"],
+                        SCDaemonScheduleGenerationKey: commitment[@"generation"],
+                        SCDaemonSchedulePolicyRevisionKey: segment[SCDaemonSchedulePolicyRevisionKey],
+                        SCDaemonScheduleSourceBundleIDsKey: segment[SCDaemonScheduleSourceBundleIDsKey],
+                        SCDaemonSchedulerBlocklistKey: segment[@"blocklist"],
+                        @"isAllowlist": segment[@"isAllowlist"],
+                        SCDaemonSchedulerBlockSettingsKey: commitment[@"blockSettings"],
+                        SCDaemonSchedulerOwnerKey: commitment[@"controllingUID"],
+                        SCDaemonSchedulerStartKey: interval.startDate,
+                        SCDaemonSchedulerEndKey: interval.endDate,
+                        SCDaemonSchedulerRecurringMarkerKey: @YES,
+                    }];
+                }
             }
         }
     }

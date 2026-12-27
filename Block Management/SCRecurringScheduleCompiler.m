@@ -18,6 +18,33 @@ NSString * const SCRecurringSegmentPolicyRevisionKey = @"policyRevision";
 static const NSInteger SCMinutesPerDay = 24 * 60;
 static const NSInteger SCMinutesPerWeek = 7 * SCMinutesPerDay;
 
+NSArray<NSDateInterval *> *SCWallClockIntervals(NSDate *firstDay, NSInteger startMinute,
+                                               NSInteger endMinute, NSCalendar *calendar) {
+    // Within each constant-offset period, wall minutes map linearly to dates.
+    // Clip to that period so a clock change cannot invent or drop an hour.
+    NSTimeZone *zone = calendar.timeZone;
+    NSInteger initialOffset = [zone secondsFromGMTForDate:firstDay];
+    NSDate *limit = [calendar dateByAddingUnit:NSCalendarUnitDay value:7 toDate:firstDay options:0];
+    NSMutableArray<NSDateInterval *> *intervals = [NSMutableArray array];
+    for (NSDate *cursor = firstDay; [cursor compare:limit] == NSOrderedAscending; ) {
+        NSDate *change = [zone nextDaylightSavingTimeTransitionAfterDate:cursor];
+        NSDate *until = change ? [change earlierDate:limit] : limit;
+        NSInteger offset = initialOffset - [zone secondsFromGMTForDate:cursor];
+        NSDate *start = [[firstDay dateByAddingTimeInterval:startMinute * 60 + offset] laterDate:cursor];
+        NSDate *end = [[firstDay dateByAddingTimeInterval:endMinute * 60 + offset] earlierDate:until];
+        if ([start compare:end] == NSOrderedAscending) {
+            // Do not restart a continuous block at the transition.
+            if ([intervals.lastObject.endDate isEqual:start]) {
+                start = intervals.lastObject.startDate;
+                [intervals removeLastObject];
+            }
+            [intervals addObject:[[NSDateInterval alloc] initWithStartDate:start endDate:end]];
+        }
+        cursor = until;
+    }
+    return intervals;
+}
+
 @implementation SCRecurringScheduleCompiler
 
 + (BOOL)schedule:(SCWeeklySchedule *)schedule

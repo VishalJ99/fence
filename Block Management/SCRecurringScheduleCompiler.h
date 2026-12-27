@@ -19,6 +19,11 @@ FOUNDATION_EXPORT NSString * const SCRecurringSegmentBlocklistKey;
 FOUNDATION_EXPORT NSString * const SCRecurringSegmentSourceBundleIDsKey;
 FOUNDATION_EXPORT NSString * const SCRecurringSegmentPolicyRevisionKey;
 
+/// Map a wall-clock range to elapsed time. The repeated hour can contain
+/// two occurrences, and a skipped hour contains none.
+FOUNDATION_EXPORT NSArray<NSDateInterval *> *SCWallClockIntervals(NSDate *firstDay,
+    NSInteger startMinute, NSInteger endMinute, NSCalendar *calendar);
+
 /// Compiles enabled allow-window bundles into non-overlapping, half-open
 /// Monday-based minute-of-week denylist segments. Missing schedules are treated
 /// as empty allow schedules (blocked all week), matching the existing product.

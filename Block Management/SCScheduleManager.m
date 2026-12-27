@@ -86,22 +86,6 @@ static NSDate *SCRecurringStartOfMondayWeek(NSDate *date, NSCalendar *calendar) 
                               options:0];
 }
 
-static NSDate *SCRecurringDateForMinuteOfWeek(NSInteger minuteOfWeek,
-                                               NSDate *weekStart,
-                                               NSCalendar *calendar) {
-    NSInteger dayOffset = minuteOfWeek / (24 * 60);
-    NSInteger minuteOfDay = minuteOfWeek % (24 * 60);
-    NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay
-                                       value:dayOffset
-                                      toDate:weekStart
-                                     options:0];
-    return [calendar dateBySettingHour:minuteOfDay / 60
-                                minute:minuteOfDay % 60
-                                second:0
-                                ofDate:day
-                               options:NSCalendarMatchNextTimePreservingSmallerUnits];
-}
-
 static NSArray<NSString *> *SCRecurringSourceBundleIDsAtMinute(
     NSInteger minuteOfWeek,
     NSArray<NSDictionary<NSString *, id> *> *segments) {
@@ -3286,17 +3270,15 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     if (weekStart == nil) return nil;
 
     NSMutableArray<NSDate *> *candidateDates = [NSMutableArray array];
-    for (NSDictionary<NSString *, id> *segment in segments) {
-        NSInteger startMinute = [segment[SCRecurringSegmentStartMinuteKey] integerValue];
-        NSDate *candidate = SCRecurringDateForMinuteOfWeek(startMinute, weekStart, calendar);
-        if (candidate == nil) continue;
-        if ([candidate compare:date] != NSOrderedDescending) {
-            candidate = [calendar dateByAddingUnit:NSCalendarUnitDay
-                                              value:7
-                                             toDate:candidate
-                                            options:0];
+    for (NSInteger week = 0; week <= 1; week++) {
+        NSDate *monday = [calendar dateByAddingUnit:NSCalendarUnitDay value:7 * week toDate:weekStart options:0];
+        for (NSDictionary *segment in segments) {
+            NSInteger start = [segment[SCRecurringSegmentStartMinuteKey] integerValue];
+            NSInteger end = [segment[SCRecurringSegmentEndMinuteKey] integerValue];
+            for (NSDateInterval *interval in SCWallClockIntervals(monday, start, end, calendar)) {
+                if ([interval.startDate compare:date] == NSOrderedDescending) [candidateDates addObject:interval.startDate];
+            }
         }
-        if (candidate != nil) [candidateDates addObject:candidate];
     }
 
     NSDate *breakEnd = self.activeTimedBreakEndDate;
