@@ -105,6 +105,7 @@ static BOOL const kUseCalendarUI = YES;
 // New Calendar UI Elements
 @property (nonatomic, strong) SCBundleSidebarView *bundleSidebar;
 @property (nonatomic, strong) NSTextField *admissionNotice;
+@property (nonatomic, strong) NSTextField *timeZoneNotice;
 @property (nonatomic, strong) SCCalendarGridView *calendarGridView;
 @property (nonatomic, strong) SCHoverableLinkButton *travelingButton;
 @property (nonatomic, copy, nullable) NSString *focusedBundleID;  // nil = All-Up state
@@ -306,6 +307,12 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     CGFloat bottomControlsHeight = 85; // Space for buttons at bottom
     CGFloat gapBelowStatus = 16; // Space between status bar and content
     CGFloat mainAreaHeight = y - bottomControlsHeight - gapBelowStatus;
+    self.timeZoneNotice = [NSTextField labelWithString:@""];
+    self.timeZoneNotice.frame = NSMakeRect(padding, y - gapBelowStatus, NSWidth(self.statusView.frame), gapBelowStatus);
+    self.timeZoneNotice.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    self.timeZoneNotice.alignment = NSTextAlignmentCenter;
+    self.timeZoneNotice.font = [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
+    [contentView addSubview:self.timeZoneNotice];
     CGFloat sidebarWidth = 180;
 
     if (kUseCalendarUI) {
@@ -890,7 +897,35 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     self.emergencyUnlockButton.attributedTitle = redTitle;
 }
 
+- (void)updateTimeZoneNotice {
+    // Compare both clocks at one instant. The Mac zone never drives the committed grid.
+    NSDate *now = NSDate.date;
+    NSTimeZone *zone = self.calendarGridView.displayTimeZone;
+    NSTimeZone *mac = NSTimeZone.localTimeZone;
+    self.timeZoneNotice.hidden = !zone || [zone secondsFromGMTForDate:now] == [mac secondsFromGMTForDate:now];
+    if (self.timeZoneNotice.hidden) return;
+
+    NSDateFormatter *clock = [NSDateFormatter new];
+    [clock setLocalizedDateFormatFromTemplate:@"EEEjm"];
+    clock.timeZone = zone;
+    NSString *scheduleTime = [clock stringFromDate:now];
+    clock.timeZone = mac;
+    NSString *hint = @"";
+    if (SCScheduleManager.sharedManager.recurringCommitmentFollowsLocationTimeZone) {
+        SCTravelTimezoneManager *travel = SCTravelTimezoneManager.sharedManager;
+        if (travel.failureReason == SCTravelTimezoneFailureReasonPermission) {
+            hint = @"  ·  Allow Location Services to update.";
+        } else if (travel.status == SCTravelTimezoneStatusUnavailable) {
+            hint = @"  ·  Connect to Wi-Fi to update.";
+        }
+    }
+    NSString *city = [zone.name.lastPathComponent stringByReplacingOccurrencesOfString:@"_" withString:@" "];
+    self.timeZoneNotice.stringValue = [NSString stringWithFormat:@"%@ %@ time (%@)  ·  Mac %@%@",
+        self.scheduleEditBaseline ? @"Edits use" : @"Fence uses", city, scheduleTime, [clock stringFromDate:now], hint];
+}
+
 - (void)updateCommitmentUI {
+    [self updateTimeZoneNotice];
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     BOOL hasRecurringCommitment = manager.hasRecurringCommitment;
 
@@ -1031,6 +1066,9 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     if (self.scheduleEditSaving || !manager.hasRecurringCommitment || manager.recurringScheduleMigrationNeedsChoice) return;
     if (self.scheduleEditBaseline == nil) {
+        if (manager.recurringCommitmentFollowsLocationTimeZone) {
+            [SCTravelTimezoneManager.sharedManager requestTimeZoneRefreshIfNeeded];
+        }
         NSMutableDictionary *baseline = [NSMutableDictionary dictionary];
         NSMutableDictionary *draft = [NSMutableDictionary dictionary];
         for (SCWeeklySchedule *schedule in manager.recurringSchedules) {
@@ -1385,34 +1423,19 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     }];
 }
 
+static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
+    if (!travel.isEnabled) return NSTimeZone.localTimeZone.name;
+    return travel.status == SCTravelTimezoneStatusReady ? travel.lastResolvedTimeZoneIdentifier : nil;
+}
+
 - (void)showCommitConfirmationDialog {
-    SCScheduleManager *manager = [SCScheduleManager sharedManager];
-    SCTravelTimezoneManager *travelManager = [SCTravelTimezoneManager sharedManager];
-    NSString *commitTimeZoneIdentifier = travelManager.isEnabled
-        ? travelManager.timeZoneIdentifierForCommit : NSTimeZone.localTimeZone.name;
+    SCScheduleManager *manager = SCScheduleManager.sharedManager;
+    SCTravelTimezoneManager *travelManager = SCTravelTimezoneManager.sharedManager;
     BOOL followsLocationTimeZoneForCommit = travelManager.isEnabled;
-    BOOL usesTrustedTimeZoneForCommit = travelManager.usesTrustedTimeZoneForCommit;
-    if (travelManager.isEnabled && commitTimeZoneIdentifier == nil) {
-        // Opening the weekly UI normally supplies the Commit-time result.
-        // Retry here only when no fresh accepted result is available.
+    if (followsLocationTimeZoneForCommit && !SCConfirmedCommitZone(travelManager)) {
         [travelManager requestTimeZoneRefreshIfNeeded];
     }
-    if (travelManager.isEnabled && commitTimeZoneIdentifier == nil) {
-        NSAlert *locationAlert = [[NSAlert alloc] init];
-        if (travelManager.status == SCTravelTimezoneStatusResolving) {
-            locationAlert.messageText = @"Timezone Still Resolving";
-            locationAlert.informativeText = @"Fence is waiting for Location Services to finish. Try Commit again in a moment, or turn automatic travel off before committing.";
-        } else if (travelManager.failureReason == SCTravelTimezoneFailureReasonPermission ||
-                   travelManager.status == SCTravelTimezoneStatusNeedsAuthorization) {
-            locationAlert.messageText = @"Location Access Required";
-            locationAlert.informativeText = @"Location access is off. Allow Location Services or turn automatic travel off before committing.";
-        } else {
-            locationAlert.messageText = @"Timezone Unavailable";
-            locationAlert.informativeText = @"Fence couldn't determine your timezone and has no previously verified timezone. Connect to a network, try again where Location Services is available, or turn automatic travel off.";
-        }
-        [locationAlert beginSheetModalForWindow:self.window completionHandler:nil];
-        return;
-    }
+    NSString *commitTimeZoneIdentifier = SCConfirmedCommitZone(travelManager);
 
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Start Recurring Commitment?";
@@ -1430,14 +1453,11 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     }
 
     NSString *timezoneSummary = nil;
-    if (travelManager.isEnabled && travelManager.usesTrustedTimeZoneForCommit) {
+    if (!commitTimeZoneIdentifier) {
+        timezoneSummary = @"Fence can’t confirm your location. Check the starting time zone below. Fence will use it until it can verify your location.";
+    } else if (followsLocationTimeZoneForCommit) {
         timezoneSummary = [NSString stringWithFormat:
-            @"Current location is unavailable. Fence will use your last verified timezone: %@.",
-            commitTimeZoneIdentifier];
-    } else if (travelManager.isEnabled) {
-        timezoneSummary = [NSString stringWithFormat:
-            @"Fence checks its timezone at Commit, startup, wake, and schedule open (currently %@).",
-            commitTimeZoneIdentifier];
+            @"Your schedule follows local time. The current time zone is %@.", commitTimeZoneIdentifier];
     } else {
         timezoneSummary = [NSString stringWithFormat:
             @"It will stay on %@; plan destination-time blocks before committing.",
@@ -1453,7 +1473,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             manager.appBlockingScope];
     }
 
-    CGFloat accessoryHeight = bundlesWithNoAllowBlocks.count > 0 ? 78 : 30;
+    CGFloat accessoryHeight = (bundlesWithNoAllowBlocks.count > 0 ? 78 : 30) + (commitTimeZoneIdentifier ? 0 : 32);
     NSView *accessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 360, accessoryHeight)];
     NSTextField *durationLabel = [NSTextField labelWithString:@"Minimum lock:"];
     durationLabel.frame = NSMakeRect(0, accessoryHeight - 24, 130, 20);
@@ -1469,6 +1489,22 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     }
     [durationPopUp selectItemAtIndex:2];
     [accessory addSubview:durationPopUp];
+
+    // Only a new commitment can use a manual starting zone. Never write it to the location cache.
+    NSPopUpButton *zonePicker = nil;
+    if (!commitTimeZoneIdentifier) {
+        NSString *suggestion = travelManager.timeZoneIdentifierForCommit ?:
+            travelManager.lastTrustedTimeZoneIdentifier ?: NSTimeZone.localTimeZone.name;
+        NSTextField *label = [NSTextField labelWithString:@"Starting time zone"];
+        label.frame = NSMakeRect(0, accessoryHeight - 56, 130, 20);
+        [accessory addSubview:label];
+        zonePicker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(135, accessoryHeight - 60, 225, 26) pullsDown:NO];
+        zonePicker.accessibilityLabel = label.stringValue;
+        [zonePicker addItemsWithTitles:NSTimeZone.knownTimeZoneNames];
+        if (![zonePicker itemWithTitle:suggestion]) [zonePicker addItemWithTitle:suggestion];
+        [zonePicker selectItemWithTitle:suggestion];
+        [accessory addSubview:zonePicker];
+    }
 
     if (bundlesWithNoAllowBlocks.count > 0) {
         NSString *bundleList = [bundlesWithNoAllowBlocks componentsJoinedByString:@", "];
@@ -1493,17 +1529,13 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         if (returnCode == NSAlertFirstButtonReturn) {
             SCTravelTimezoneManager *currentTravelManager = [SCTravelTimezoneManager sharedManager];
             BOOL followsLocationTimeZone = currentTravelManager.isEnabled;
-            NSString *currentCandidate = followsLocationTimeZone
-                ? currentTravelManager.timeZoneIdentifierForCommit : NSTimeZone.localTimeZone.name;
-            BOOL selectionChanged = followsLocationTimeZone != followsLocationTimeZoneForCommit ||
-                ![currentCandidate isEqual:commitTimeZoneIdentifier] ||
-                (followsLocationTimeZone &&
-                 currentTravelManager.usesTrustedTimeZoneForCommit != usesTrustedTimeZoneForCommit);
-            if (selectionChanged || currentCandidate == nil || allUsers != manager.blockAppsForAllUsers) {
+            NSString *currentCandidate = SCConfirmedCommitZone(currentTravelManager);
+            NSString *timeZoneIdentifier = zonePicker.titleOfSelectedItem ?: commitTimeZoneIdentifier;
+            if (followsLocationTimeZone != followsLocationTimeZoneForCommit || allUsers != manager.blockAppsForAllUsers ||
+                ((!zonePicker || currentCandidate) && ![currentCandidate isEqual:timeZoneIdentifier])) {
                 [self showCommitConfirmationDialog];
                 return;
             }
-            NSString *timeZoneIdentifier = commitTimeZoneIdentifier;
             self.commitInFlight = YES;
             [self reloadData];
             NSInteger days = durationPopUp.indexOfSelectedItem + 1;
@@ -1516,7 +1548,10 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 if (strongSelf == nil) return;
 
                 strongSelf.commitInFlight = NO;
-                if (manager.hasRecurringCommitment) [strongSelf.calendarGridView.undoManager removeAllActions];
+                if (manager.hasRecurringCommitment) {
+                    [strongSelf.calendarGridView.undoManager removeAllActions];
+                    [currentTravelManager applyResolvedTimeZoneIfNeeded];
+                }
                 [strongSelf reloadData];
                 [strongSelf.window makeKeyAndOrderFront:nil];
                 [NSApp activateIgnoringOtherApps:YES];

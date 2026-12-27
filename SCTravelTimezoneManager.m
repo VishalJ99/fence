@@ -4,6 +4,7 @@
 //
 
 #import "SCTravelTimezoneManager.h"
+#import <Network/Network.h>
 
 #import "Block Management/SCScheduleManager.h"
 #import "SCXPCClient.h"
@@ -27,6 +28,9 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
 @property (nonatomic, strong, readwrite, nullable) NSDate *lastTrustedTimeZoneResolutionDate;
 @property (nonatomic, copy, nullable) NSString *pendingDaemonTimeZoneIdentifier;
 @property (nonatomic) BOOL locationRequestInFlight;
+@property (nonatomic) NSUInteger locationRequestGeneration;
+@property (nonatomic, strong) nw_path_monitor_t wifiMonitor;
+@property (nonatomic) BOOL wifiAvailable;
 // Root-cache operations share one XPC client. Writes run in order, and a read
 // invalidated by a newer write is retried after that write finishes.
 @property (nonatomic) BOOL trustedTimeZoneLoadInFlight;
@@ -123,18 +127,36 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
     [[NSUserDefaults standardUserDefaults]
         setBool:enabled forKey:SCTravelTimezoneEnabledDefaultsKey];
 
-    if (enabled) {
-        [self requestTimeZoneRefreshIfNeeded];
-        [self requestAuthorizationFromUserInteraction];
-    } else {
-        [self.locationManager stopUpdatingLocation];
-        [self.geocoder cancelGeocode];
-        self.locationRequestInFlight = NO;
-        self.pendingDaemonTimeZoneIdentifier = nil;
-        self.status = SCTravelTimezoneStatusDisabled;
-        self.failureReason = SCTravelTimezoneFailureReasonNone;
-        [self postChangeNotification];
-    }
+    [self requestTimeZoneRefreshIfNeeded];
+    if (enabled) [self requestAuthorizationFromUserInteraction];
+}
+
+- (void)stopRefreshWithStatus:(SCTravelTimezoneStatus)status reason:(SCTravelTimezoneFailureReason)reason {
+    self.locationRequestGeneration++;
+    self.locationRequestInFlight = NO;
+    [self.locationManager stopUpdatingLocation];
+    [self.geocoder cancelGeocode];
+    self.pendingDaemonTimeZoneIdentifier = nil;
+    self.status = status;
+    self.failureReason = reason;
+    [self postChangeNotification];
+}
+
+- (void)wifiAvailabilityChanged:(BOOL)available {
+    if (self.wifiAvailable == available) return;
+    self.wifiAvailable = available;
+    [self requestTimeZoneRefreshIfNeeded];
+}
+
+- (void)observeWiFi {
+    if (self.wifiMonitor) return;
+    self.wifiMonitor = nw_path_monitor_create_with_type(nw_interface_type_wifi);
+    nw_path_monitor_set_queue(self.wifiMonitor, dispatch_get_main_queue());
+    __weak typeof(self) weakSelf = self;
+    nw_path_monitor_set_update_handler(self.wifiMonitor, ^(nw_path_t path) {
+        [weakSelf wifiAvailabilityChanged:nw_path_get_status(path) == nw_path_status_satisfied];
+    });
+    nw_path_monitor_start(self.wifiMonitor);
 }
 
 - (void)requestTimeZoneRefreshIfNeeded {
@@ -146,60 +168,41 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
     }
 
     if (![self shouldTrackLocation]) {
-        [self.locationManager stopUpdatingLocation];
-        [self.geocoder cancelGeocode];
-        self.locationRequestInFlight = NO;
-        self.pendingDaemonTimeZoneIdentifier = nil;
-        self.status = SCTravelTimezoneStatusDisabled;
-        self.failureReason = SCTravelTimezoneFailureReasonNone;
-        [self postChangeNotification];
+        if (self.wifiMonitor) nw_path_monitor_cancel(self.wifiMonitor);
+        self.wifiMonitor = nil;
+        self.wifiAvailable = NO;
+        [self stopRefreshWithStatus:SCTravelTimezoneStatusDisabled reason:SCTravelTimezoneFailureReasonNone];
         return;
     }
 
     [self refreshTrustedTimeZone];
-
     if (![CLLocationManager locationServicesEnabled]) {
-        [self.locationManager stopUpdatingLocation];
-        [self.geocoder cancelGeocode];
-        self.locationRequestInFlight = NO;
-        self.pendingDaemonTimeZoneIdentifier = nil;
-        self.status = SCTravelTimezoneStatusUnavailable;
-        self.failureReason = SCTravelTimezoneFailureReasonPermission;
-        [self postChangeNotification];
+        [self stopRefreshWithStatus:SCTravelTimezoneStatusUnavailable reason:SCTravelTimezoneFailureReasonPermission];
         return;
     }
 
     [self ensureLocationManager];
     CLAuthorizationStatus authorization = self.locationManager.authorizationStatus;
-    if (authorization == kCLAuthorizationStatusDenied ||
-        authorization == kCLAuthorizationStatusRestricted) {
-        [self.locationManager stopUpdatingLocation];
-        [self.geocoder cancelGeocode];
-        self.locationRequestInFlight = NO;
-        self.pendingDaemonTimeZoneIdentifier = nil;
-        self.status = SCTravelTimezoneStatusUnavailable;
-        self.failureReason = SCTravelTimezoneFailureReasonPermission;
-        [self postChangeNotification];
+    if (authorization != kCLAuthorizationStatusAuthorized) {
+        SCTravelTimezoneStatus status = authorization == kCLAuthorizationStatusNotDetermined
+            ? SCTravelTimezoneStatusNeedsAuthorization : SCTravelTimezoneStatusUnavailable;
+        [self stopRefreshWithStatus:status reason:SCTravelTimezoneFailureReasonPermission];
         return;
     }
 
-    if (authorization == kCLAuthorizationStatusNotDetermined) {
-        [self.locationManager stopUpdatingLocation];
-        [self.geocoder cancelGeocode];
-        self.locationRequestInFlight = NO;
-        self.pendingDaemonTimeZoneIdentifier = nil;
-        self.status = SCTravelTimezoneStatusNeedsAuthorization;
-        self.failureReason = SCTravelTimezoneFailureReasonPermission;
-        [self postChangeNotification];
+    // Losing the network must never make a cached position move a live commitment.
+    [self observeWiFi];
+    if (!self.wifiAvailable) {
+        [self stopRefreshWithStatus:SCTravelTimezoneStatusUnavailable reason:SCTravelTimezoneFailureReasonTransient];
         return;
     }
-
     if (self.locationRequestInFlight || self.geocoder.isGeocoding) return;
 
     [self beginOneShotLocationRequest];
 }
 
 - (void)beginOneShotLocationRequest {
+    self.locationRequestGeneration++;
     self.locationRequestInFlight = YES;
     self.status = SCTravelTimezoneStatusResolving;
     self.failureReason = SCTravelTimezoneFailureReasonNone;
@@ -244,6 +247,7 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
 
 - (void)locationManager:(CLLocationManager *)manager
       didUpdateLocations:(NSArray<CLLocation *> *)locations {
+    if (!self.locationRequestInFlight || !self.wifiAvailable) return;
     self.locationRequestInFlight = NO;
     CLLocation *location = nil;
     for (CLLocation *candidate in locations.reverseObjectEnumerator) {
@@ -263,11 +267,12 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
     }
 
     __weak typeof(self) weakSelf = self;
+    NSUInteger generation = self.locationRequestGeneration;
     [self.geocoder reverseGeocodeLocation:location
                        completionHandler:^(NSArray<CLPlacemark *> *placemarks,
                                            NSError *error) {
         typeof(self) strongSelf = weakSelf;
-        if (strongSelf == nil) return;
+        if (strongSelf == nil || generation != strongSelf.locationRequestGeneration) return;
         CLAuthorizationStatus authorization = strongSelf.locationManager.authorizationStatus;
         BOOL stillAuthorized = authorization == kCLAuthorizationStatusAuthorized;
         BOOL shouldTrack = [strongSelf shouldTrackLocation];
@@ -303,17 +308,10 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
 
 - (void)locationManager:(CLLocationManager *)manager
         didFailWithError:(NSError *)error {
-    self.locationRequestInFlight = NO;
-    [self.geocoder cancelGeocode];
-    self.pendingDaemonTimeZoneIdentifier = nil;
-    self.status = [self shouldTrackLocation]
-        ? SCTravelTimezoneStatusUnavailable : SCTravelTimezoneStatusDisabled;
-    self.failureReason = ![self shouldTrackLocation]
-        ? SCTravelTimezoneFailureReasonNone
-        : ([error.domain isEqualToString:kCLErrorDomain] && error.code == kCLErrorDenied
-            ? SCTravelTimezoneFailureReasonPermission
-            : SCTravelTimezoneFailureReasonTransient);
-    [self postChangeNotification];
+    if (!self.locationRequestInFlight) return;
+    SCTravelTimezoneFailureReason reason = [error.domain isEqualToString:kCLErrorDomain] && error.code == kCLErrorDenied
+        ? SCTravelTimezoneFailureReasonPermission : SCTravelTimezoneFailureReasonTransient;
+    [self stopRefreshWithStatus:SCTravelTimezoneStatusUnavailable reason:reason];
 }
 
 - (BOOL)isUsableLocation:(nullable CLLocation *)location {
@@ -337,7 +335,12 @@ static NSTimeInterval const SCTravelTimezoneMaximumLocationAge = 30.0 * 60.0;
     self.failureReason = SCTravelTimezoneFailureReasonNone;
     [self postChangeNotification];
     [self persistTrustedTimeZoneIdentifier:identifier];
+    [self applyResolvedTimeZoneIfNeeded];
+}
 
+- (void)applyResolvedTimeZoneIfNeeded {
+    NSString *identifier = self.lastResolvedTimeZoneIdentifier;
+    if (!identifier || self.status != SCTravelTimezoneStatusReady) return;
     SCScheduleManager *scheduleManager = [SCScheduleManager sharedManager];
     if (!scheduleManager.hasRecurringCommitment ||
         !scheduleManager.recurringCommitmentFollowsLocationTimeZone ||

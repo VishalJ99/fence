@@ -44,19 +44,17 @@ the Mac's system timezone are ignored by the active recurring commitment.
 
 ### Follow Location
 
-The user may enable automatic timezone tracking from the **Traveling?** flow
-before committing. The logged-in Fence app then:
+Enable automatic travel in **Traveling?** before Commit. A Wi-Fi path
+monitor observes changes in connectivity without reading network names or
+router identifiers. While connected and authorized, the app requests a
+single approximate location on startup, wake, calendar open, entering Edit
+and reconnect. Commit requests a refresh if no recent fix is available.
+There is no location timer or continuous location subscription.
 
-1. requests one approximate location at Commit, app startup, wake from sleep,
-   or explicit opening of the weekly schedule;
-2. obtains a transient coordinate;
-3. resolves it to a named timezone; and
-4. sends only the timezone identifier to `selfcontrold`.
-
-Fence does not keep continuous location updates running and does not poll
-Location Services on a timer. If the Mac crosses a timezone while it stays
-awake and the weekly UI remains closed, the previous root-owned timezone
-remains in use until the next one-shot trigger.
+The app asks Apple to resolve a usable location to a named zone. It
+discards cancelled lookups, stale positions and software simulations.
+The helper receives the zone identifier. A successful connection alone
+can never move a commitment.
 
 On an accepted location change, the helper recomputes the current segment
 in the new zone. It saves the zone and the owner's active boundary together.
@@ -79,13 +77,14 @@ Core Location and geocoding remain app-side. Fence does not persist, log,
 upload, or send coordinates across XPC. The root daemon does not request
 Location Services access, and Fence does not fall back to IP geolocation.
 
-For each user, the helper stores only the last valid named timezone accepted
-from the signed Fence app and the daemon-stamped date it was recorded. A fresh
-current-session result is always preferred. If the one-shot request fails
-transiently because no usable fix, network, or reverse-geocoding result is
-available, a new Commit may use that root-owned last verified timezone
-regardless of age. It refuses Commit if none exists. A writable app preference
-cannot supply this value. The recorded date is informational only.
+The helper stores the last verified zone and resolution date per account.
+When the current location cannot be confirmed before Commit, a starting
+zone picker suggests a recent fix, the last verified zone, or the Mac's
+zone. The user may change it or cancel. A manual choice applies to this
+commitment only and never replaces the verified location cache.
+If the detected zone changes while the user confirms, Fence checks the
+choice again. A location that arrives while the helper saves is applied
+once the commitment exists.
 
 ## Failure Behavior
 
@@ -103,10 +102,11 @@ There is no manual timezone override during an active commitment. An unavailable
 location update therefore cannot silently adopt a changed system timezone or
 weaken the current schedule.
 
-Before a new automatic commitment, Location Services disabled, undetermined,
-denied, or restricted is not treated as an offline fallback condition. The
-user must enable access or turn automatic travel off. Fence also waits for an
-in-flight request rather than selecting the stored fallback early.
+The calendar and red current-time line use the commitment's clock.
+If the Mac and schedule have different UTC offsets now, the notice shows
+both times. An unresolved automatic schedule suggests Wi-Fi or Location
+Services. Matching offsets need no warning, even with different zone names.
+The clock comparison cannot detect a wrong absolute date on the computer.
 
 ## Upgrade and Rollback
 

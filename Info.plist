@@ -54,9 +54,9 @@
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSLocationUsageDescription</key>
-	<string>Fence checks approximate location at Commit, startup, wake, or schedule open to resolve your timezone. It does not store coordinates or send them to Fence servers.</string>
+	<string>Fence checks your approximate location to keep the calendar on local time when you open or edit it, commit, start up, wake, or reconnect to Wi-Fi. Fence never stores coordinates or sends them to its servers.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Fence checks approximate location at Commit, startup, wake, or schedule open to resolve your timezone. It does not store coordinates or send them to Fence servers.</string>
+	<string>Fence checks your approximate location to keep the calendar on local time when you open or edit it, commit, start up, wake, or reconnect to Wi-Fi. Fence never stores coordinates or sends them to its servers.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>NSPrincipalClass</key>

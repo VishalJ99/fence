@@ -57,6 +57,9 @@ typedef NS_ENUM(NSInteger, SCTravelTimezoneFailureReason) {
 /// subscription running.
 - (void)requestTimeZoneRefreshIfNeeded;
 
+/// Apply a location that finished resolving while Commit was waiting for the helper.
+- (void)applyResolvedTimeZoneIfNeeded;
+
 /// Retries a timezone already accepted from a one-shot request after the
 /// active block reaches a safe boundary. This never requests location.
 - (void)retryPendingDaemonTimeZoneUpdateIfNeeded;

@@ -3,17 +3,18 @@
 ## Current decision · PER-971 · 27 December 2026
 
 Vishal clarified the travel rule after testing a 14:00–15:00 app addition.
-This supersedes the 24 December carry-over rule and the earlier exclusion
-of an offline time-zone map. The original history follows below.
+This supersedes the 24 December carry-over rule and the original refusal
+to commit when detection fails. The original history follows below.
 
 - Automatic travel is optional. In fixed mode, keep the zone used at Commit.
 - With automatic travel on, apply the entire timetable in the accepted
   local zone immediately. A noon–18:00 block always means local noon–18:00.
   Apply this to running blocks and new edits. Preserve the commitment lock
   deadline and any absolute break end.
-- Prefer a reliable location. If Apple's lookup is unavailable, allow a
-  local map to translate a usable position. Never store a coordinate or use
-  an IP address. If detection fails, keep the last accepted zone.
+- Use a Wi-Fi connection and a successful location result. If detection
+  fails, keep the last accepted zone. Recheck on Wi-Fi reconnect and on
+  entering Edit. Do not store coordinates or use an IP address. At 20:44
+  Vishal excluded offline lookup after the separate physical experiment.
 - Trust a manual choice at Commit when a fresh result is unavailable.
   The person may confirm a previous zone or select a starting zone.
   A choice made by hand is not a location-derived cache entry.

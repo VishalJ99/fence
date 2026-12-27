@@ -135,7 +135,7 @@
     [stack addArrangedSubview:titleLabel];
 
     NSTextField *explainLabel = [NSTextField wrappingLabelWithString:
-        @"Fence checks approximate location once at startup, wake, Commit, and when you open the schedule. It does not track location continuously, and changing your Mac's timezone cannot move your committed blocks."];
+        @"Fence checks your approximate location at startup, wake, Commit, when you open or edit the calendar, and when Wi-Fi returns. Changing your Mac’s time zone won’t move your committed blocks."];
     explainLabel.font = [NSFont systemFontOfSize:13];
     [stack addArrangedSubview:explainLabel];
     [explainLabel.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
@@ -270,7 +270,7 @@
                             @"Fence is using %@ while it waits for a fresh Location Services update.",
                             scheduleManager.recurringTimeZoneIdentifier];
                     } else {
-                        self.locationStatusLabel.stringValue = @"Fence needs a fresh Location Services update before it can commit.";
+                        self.locationStatusLabel.stringValue = @"Choose your starting time zone at Commit if Fence can’t confirm your location.";
                     }
                 }
                 break;
@@ -288,21 +288,10 @@
                         : @"Location Services is unavailable. Fence will retry at the next approved check.";
                     self.openLocationSettingsButton.hidden =
                         travelManager.failureReason != SCTravelTimezoneFailureReasonPermission;
-                } else if (travelManager.failureReason == SCTravelTimezoneFailureReasonTransient &&
-                           travelManager.timeZoneIdentifierForCommit.length > 0) {
-                    NSString *candidate = travelManager.timeZoneIdentifierForCommit;
-                    self.locationStatusLabel.stringValue = travelManager.usesTrustedTimeZoneForCommit
-                        ? [NSString stringWithFormat:
-                            @"Current location is unavailable. Fence can use your last verified timezone, %@, when you Commit.",
-                            candidate]
-                        : [NSString stringWithFormat:
-                            @"The latest location check failed, but Fence can still use its recent verified timezone, %@, when you Commit.",
-                            candidate];
-                } else if (travelManager.failureReason == SCTravelTimezoneFailureReasonTransient) {
-                    self.locationStatusLabel.stringValue = @"Fence couldn't determine your timezone and has no previously verified timezone.";
                 } else {
-                    self.locationStatusLabel.stringValue = @"Location Services is unavailable. Turn it on so Fence can resolve your timezone.";
-                    self.openLocationSettingsButton.hidden = NO;
+                    self.locationStatusLabel.stringValue = @"Location unavailable. You can choose a starting time zone at Commit.";
+                    self.openLocationSettingsButton.hidden =
+                        travelManager.failureReason != SCTravelTimezoneFailureReasonPermission;
                 }
                 break;
             case SCTravelTimezoneStatusResolving:
