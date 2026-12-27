@@ -608,6 +608,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         self.bundleSidebar.protectedBundleIDs = protectedIDs;
         self.calendarGridView.protectedBundleIDs = protectedIDs;
         self.bundleSidebar.bundles = manager.bundles;
+        if (self.focusedBundleID && ![manager bundleWithID:self.focusedBundleID]) self.focusedBundleID = nil;
         self.bundleSidebar.selectedBundleID = self.focusedBundleID;
         self.bundleSidebar.schedules = scheduleDict;
         self.bundleSidebar.isCommitted = editingLocked;
@@ -1874,41 +1875,21 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [self updateScheduleEditUI];
         return;
     }
-    SCScheduleManager *manager = [SCScheduleManager sharedManager];
-
-    SCWeeklySchedule *oldSchedule = [manager recurringScheduleForBundleID:bundleID];
-
-    // Register undo action
-    [[grid.undoManager prepareWithInvocationTarget:self] restoreSchedule:oldSchedule
-                                                             forBundleID:bundleID
-                                                              weekOffset:0
-                                                            calendarGrid:grid];
-
-    // Save the updated schedule to the manager
-    // Set flag to prevent redundant reloadData (grid already updated itself)
-    self.isUpdatingFromGrid = YES;
-    [manager updateRecurringSchedule:schedule];
+    self.isUpdatingFromGrid = YES; // The grid already displays this change.
+    [self saveScheduleWithUndo:schedule];
     self.isUpdatingFromGrid = NO;
 }
 
-- (void)restoreSchedule:(SCWeeklySchedule *)schedule
-            forBundleID:(NSString *)bundleID
-             weekOffset:(NSInteger)weekOffset
-           calendarGrid:(SCCalendarGridView *)grid {
+- (void)saveScheduleWithUndo:(SCWeeklySchedule *)schedule {
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
+    if (![manager bundleWithID:schedule.bundleID]) return; // Deleted since the edit.
 
-    // Capture current state for redo
-    SCWeeklySchedule *currentSchedule = [manager recurringScheduleForBundleID:bundleID];
-    [[grid.undoManager prepareWithInvocationTarget:self] restoreSchedule:currentSchedule
-                                                             forBundleID:bundleID
-                                                              weekOffset:weekOffset
-                                                            calendarGrid:grid];
-
-    // Restore the old schedule
+    // The first drag on a new bundle has no saved row yet.
+    SCWeeklySchedule *previous = [manager recurringScheduleForBundleID:schedule.bundleID] ?:
+        [SCWeeklySchedule emptyScheduleForBundleID:schedule.bundleID];
+    if ([previous.toDictionary isEqual:schedule.toDictionary]) return;
+    [[self.calendarGridView.undoManager prepareWithInvocationTarget:self] saveScheduleWithUndo:previous];
     [manager updateRecurringSchedule:schedule];
-
-    // Refresh the UI
-    [self reloadData];
 }
 
 - (void)calendarGridDidClickEmptyArea:(SCCalendarGridView *)grid {
@@ -2075,8 +2056,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 - (void)dayScheduleEditor:(SCDayScheduleEditorController *)editor
          didSaveSchedule:(SCWeeklySchedule *)schedule
                   forDay:(SCDayOfWeek)day {
-    SCScheduleManager *manager = [SCScheduleManager sharedManager];
-    [manager updateRecurringSchedule:schedule];
+    [self saveScheduleWithUndo:schedule];
     self.dayEditorController = nil;
 }
 

@@ -1643,7 +1643,10 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     [self.mutableRecurringSchedules removeAllObjects];
     NSArray *decoded = [self decodedSchedulesFromValue:
         [[NSUserDefaults standardUserDefaults] objectForKey:kRecurringSchedulesKey]];
-    [self.mutableRecurringSchedules addObjectsFromArray:decoded];
+    // Undo could previously restore a deleted bundle's row and block every later Save.
+    for (SCWeeklySchedule *schedule in decoded) {
+        if ([self bundleWithID:schedule.bundleID]) [self.mutableRecurringSchedules addObject:schedule];
+    }
 }
 
 - (void)saveRecurringSchedules {
