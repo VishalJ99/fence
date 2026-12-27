@@ -53,15 +53,6 @@ static NSString *SCFaviconDomainForBlocklistEntry(NSString *entry) {
     return hostname.lowercaseString;
 }
 
-static NSURL *SCDirectFaviconURLForDomain(NSString *domain) {
-    if (domain.length == 0) return nil;
-    NSURLComponents *components = [[NSURLComponents alloc] init];
-    components.scheme = @"https";
-    components.host = domain;
-    components.path = @"/favicon.ico";
-    return components.URL;
-}
-
 static NSURL *SCWebsiteIconCacheDirectoryURL(void) {
     NSString *cachesDirectory = NSSearchPathForDirectoriesInDomains(NSCachesDirectory,
                                                                      NSUserDomainMask,
@@ -103,19 +94,6 @@ static NSImage *SCCachedWebsiteIconForDomain(NSString *domain) {
     NSImage *diskIcon = data.length > 0 ? [[NSImage alloc] initWithData:data] : nil;
     if (diskIcon != nil) [SCBlocklistWebsiteIconCache() setObject:diskIcon forKey:cacheKey];
     return diskIcon;
-}
-
-static NSURLSession *SCWebsiteIconSession(void) {
-    static NSURLSession *session;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
-        configuration.HTTPShouldSetCookies = NO;
-        configuration.HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicyNever;
-        configuration.HTTPCookieStorage = nil;
-        session = [NSURLSession sessionWithConfiguration:configuration];
-    });
-    return session;
 }
 
 static BOOL SCBlocklistUsesDarkAppearance(NSAppearance *appearance) {
@@ -207,44 +185,6 @@ static BOOL SCBlocklistUsesDarkAppearance(NSAppearance *appearance) {
 @end
 
 @implementation DomainListWindowController
-
-+ (void)prefetchWebsiteIconsForEntries:(NSArray<NSString *> *)entries {
-    for (id value in entries) {
-        if (![value isKindOfClass:NSString.class]) continue;
-        NSString *domain = SCFaviconDomainForBlocklistEntry(value);
-        if (domain.length == 0 || SCCachedWebsiteIconForDomain(domain) != nil) continue;
-
-        NSURL *faviconURL = SCDirectFaviconURLForDomain(domain);
-        if (faviconURL == nil) continue;
-        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:faviconURL
-                                                               cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
-                                                           timeoutInterval:8.0];
-
-        NSURLSessionDataTask *task = [SCWebsiteIconSession()
-            dataTaskWithRequest:request
-              completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            NSHTTPURLResponse *HTTPResponse = [response isKindOfClass:NSHTTPURLResponse.class]
-                ? (NSHTTPURLResponse *)response
-                : nil;
-            if (error != nil || HTTPResponse.statusCode != 200 || data.length == 0) return;
-
-            NSImage *favicon = [[NSImage alloc] initWithData:data];
-            if (favicon == nil) return;
-            favicon.template = NO;
-            [SCBlocklistWebsiteIconCache() setObject:favicon forKey:domain];
-
-            NSURL *directoryURL = SCWebsiteIconCacheDirectoryURL();
-            NSURL *fileURL = SCWebsiteIconCacheFileURL(domain);
-            if (directoryURL == nil || fileURL == nil) return;
-            if (![[NSFileManager defaultManager] createDirectoryAtURL:directoryURL
-                                          withIntermediateDirectories:YES
-                                                           attributes:nil
-                                                                error:nil]) return;
-            [data writeToURL:fileURL options:NSDataWritingAtomic error:nil];
-        }];
-        [task resume];
-    }
-}
 
 - (DomainListWindowController*)init {
 	if(self = [super initWithWindowNibName:@"DomainList"]) {
@@ -411,7 +351,6 @@ static BOOL SCBlocklistUsesDarkAppearance(NSAppearance *appearance) {
     
 	[defaults_ setValue: domainList_ forKey: @"Blocklist"];
 	[domainListTableView_ reloadData];
-	[DomainListWindowController prefetchWebsiteIconsForEntries:cleanedEntries];
 	[[NSNotificationCenter defaultCenter] postNotificationName: @"SCConfigurationChangedNotification"
 	object: self];
 }
@@ -562,7 +501,6 @@ static BOOL SCBlocklistUsesDarkAppearance(NSAppearance *appearance) {
 	}
 	[defaults_ setValue: domainList_ forKey: @"Blocklist"];
 	[domainListTableView_ reloadData];
-	[DomainListWindowController prefetchWebsiteIconsForEntries:arr];
 	[[NSNotificationCenter defaultCenter] postNotificationName: @"SCConfigurationChangedNotification"
 														object: self];
 }
