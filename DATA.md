@@ -26,3 +26,4 @@
 - [`ZoneCheckSources.zip`](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-10d10415) — PER-971 standalone diagnostic source, `reproduction.txt` and redacted observations. The app excludes the experiment and its offline map.
 - `decisions/agent/pending/PER-971-break-credit-midnight.md` — daily allowance on a westbound trip or repeated midnight.
 - `/etc/hosts.fence-backup` — temporary helper recovery copy approved in PER-971. Each supported VPN hosts file uses the same suffix. Generic `.bak` files do not belong to Fence.
+- `decisions/agent/pending/PER-971-network-cleanup.md` — scope of packet-filter cleanup and handling of partial removal.

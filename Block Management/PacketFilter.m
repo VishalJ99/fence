@@ -11,8 +11,9 @@
 
 NSString* const kPfctlExecutablePath = @"/sbin/pfctl";
 NSString* const kPFConfPath = @"/etc/pf.conf";
-NSString* const kPFAnchorCommand = @"anchor \"org.eyebeam\"";
 NSString* const kPFAnchorConfigurationPath = @"/etc/pf.anchors/org.eyebeam";
+static NSString* const kPFFenceSection = @"\nanchor \"org.eyebeam\"\n"
+    "load anchor \"org.eyebeam\" from \"/etc/pf.anchors/org.eyebeam\"\n";
 NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
 
 @interface PacketFilter ()
@@ -56,10 +57,7 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
         }
     } @catch (NSException* exception) {
         // If pfctl fails, fall back to config file check
-        NSString* pfConfContents = [NSString stringWithContentsOfFile: kPFConfPath encoding: NSUTF8StringEncoding error: NULL];
-        if(pfConfContents != nil && [pfConfContents rangeOfString: kPFAnchorCommand].location != NSNotFound) {
-            return YES;
-        }
+        return [[self new] containsSelfControlBlock];
     }
 
     return NO;
@@ -415,79 +413,70 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
 }
 
 - (int)stopBlock:(BOOL)force {
-	NSError* err;
-	NSString* token = [self readPFToken: &err];
+    NSError* error = nil;
+    if (![self updateFenceSection:NO error:&error]) {
+        self.lastApplyError = error;
+        return -1;
+    }
 
-	[@"" writeToFile: @"/etc/pf.anchors/org.eyebeam" atomically: true encoding: NSUTF8StringEncoding error: nil];
+    NSDictionary* anchor = [[NSFileManager defaultManager] attributesOfItemAtPath:kPFAnchorConfigurationPath error:&error];
+    BOOL missing = [error.domain isEqual:NSCocoaErrorDomain] &&
+        (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError);
+    if ((!anchor && !missing) ||
+        (anchor.fileSize && ![[NSData data] writeToFile:kPFAnchorConfigurationPath options:NSDataWritingAtomic error:&error])) {
+        self.lastApplyError = error;
+        return -1;
+    }
 
-	// Flush anchor rules from kernel memory
-	NSTask* flushTask = [NSTask launchedTaskWithLaunchPath: kPfctlExecutablePath
-	                                             arguments: @[@"-a", @"org.eyebeam", @"-F", @"all"]];
-	[flushTask waitUntilExit];
+    @try {
+        NSTask* flush = [NSTask launchedTaskWithLaunchPath:kPfctlExecutablePath
+                                                arguments:@[@"-a", @"org.eyebeam", @"-F", @"all"]];
+        [flush waitUntilExit];
+        if (flush.terminationStatus != 0) return flush.terminationStatus;
 
-	NSString* mainConf = [NSString stringWithContentsOfFile: @"/etc/pf.conf" encoding: NSUTF8StringEncoding error: nil];
-	NSArray* lines = [mainConf componentsSeparatedByString: @"\n"];
-	NSMutableString* newConf = [NSMutableString stringWithCapacity: [mainConf length]];
-	for (NSString* line in lines) {
-		if ([line rangeOfString: @"org.eyebeam"].location == NSNotFound) {
-			[newConf appendFormat: @"%@\n", line];
-		}
-	}
-	newConf = [[newConf stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] mutableCopy];
-	[newConf appendString: @"\n"];
-	[newConf writeToFile: @"/etc/pf.conf" atomically: true encoding: NSUTF8StringEncoding error: nil];
+        // Release our own reference only. A missing token never authorizes disabling PF globally.
+        NSString* token = force ? nil : [self readPFToken:NULL];
+        NSArray* args = token.length ? @[@"-X", token, @"-f", kPFConfPath] : @[@"-f", kPFConfPath];
+        NSTask* reload = [NSTask launchedTaskWithLaunchPath:kPfctlExecutablePath arguments:args];
+        [reload waitUntilExit];
+        return reload.terminationStatus;
+    } @catch (NSException* exception) {
+        self.lastApplyError = [NSError errorWithDomain:SCPacketFilterErrorDomain
+                                                 code:SCPacketFilterErrorCommandLaunchFailed userInfo:nil];
+        return -1;
+    }
+}
 
-	NSString* commandString;
-	if ([token length] && !force) {
-		commandString = [NSString stringWithFormat: @"-X %@ -f /etc/pf.conf", token];
-	} else {
-		commandString = @"-d -f /etc/pf.conf";
-	}
-	NSArray* args = [commandString componentsSeparatedByString: @" "];
+- (NSRange)fenceSectionInConfig:(NSData*)config {
+    NSData* section = [kPFFenceSection dataUsingEncoding:NSUTF8StringEncoding];
+    return [config rangeOfData:section options:0 range:NSMakeRange(0, config.length)];
+}
 
-	NSTask* task = [NSTask launchedTaskWithLaunchPath: kPfctlExecutablePath arguments: args];
-	[task waitUntilExit];
-	return [task terminationStatus];
+- (BOOL)updateFenceSection:(BOOL)enabled error:(NSError**)error {
+    // Only our section has a known encoding. Preserve every other byte, including line endings.
+    NSMutableData* config = [NSMutableData dataWithContentsOfFile:kPFConfPath options:0 error:error];
+    if (!config) return NO;
+    NSRange section = [self fenceSectionInConfig:config];
+    if (enabled == (section.location != NSNotFound)) return YES;
+
+    if (enabled) {
+        [config appendData:[kPFFenceSection dataUsingEncoding:NSUTF8StringEncoding]];
+    } else {
+        [config replaceBytesInRange:section withBytes:NULL length:0];
+    }
+    return [config writeToFile:kPFConfPath options:NSDataWritingAtomic error:error];
 }
 
 - (BOOL)addSelfControlConfig {
-    NSError* readError = nil;
-	NSMutableString* pfConf = [NSMutableString stringWithContentsOfFile:kPFConfPath
-                                                              encoding:NSUTF8StringEncoding
-                                                                 error:&readError];
-    if (pfConf == nil) {
-        self.lastMainConfigurationWriteSucceeded = NO;
-        if (self.lastApplyError == nil) {
-            self.lastApplyError = readError ?: [NSError errorWithDomain:SCPacketFilterErrorDomain
-                                                                code:SCPacketFilterErrorMainConfigurationUnavailable
-                                                            userInfo:nil];
-        }
-        return NO;
-    }
-
-	if ([pfConf rangeOfString: @"/etc/pf.anchors/org.eyebeam"].location == NSNotFound) {
-		[pfConf appendString: @"\n"
-		 "anchor \"org.eyebeam\"\n"
-		 "load anchor \"org.eyebeam\" from \"/etc/pf.anchors/org.eyebeam\"\n"];
-	}
-
-	NSError* writeError = nil;
-    BOOL success = [pfConf writeToFile:kPFConfPath
-                              atomically:YES
-                                encoding:NSUTF8StringEncoding
-                                   error:&writeError];
-    self.lastMainConfigurationWriteSucceeded = success;
-    if (!success && self.lastApplyError == nil) {
-        self.lastApplyError = writeError ?: [NSError errorWithDomain:SCPacketFilterErrorDomain
-                                                             code:SCPacketFilterErrorMainConfigurationUnavailable
-                                                         userInfo:nil];
-    }
-    return success;
+    NSError* error = nil;
+    self.lastMainConfigurationWriteSucceeded = [self updateFenceSection:YES error:&error];
+    if (!self.lastMainConfigurationWriteSucceeded && !self.lastApplyError) self.lastApplyError = error;
+    return self.lastMainConfigurationWriteSucceeded;
 }
 
 - (BOOL)containsSelfControlBlock {
-	NSString* mainConf = [NSString stringWithContentsOfFile: @"/etc/pf.conf" encoding: NSUTF8StringEncoding error: nil];
-	return mainConf != nil && [mainConf rangeOfString: @"org.eyebeam"].location != NSNotFound;
+    NSData* config = [NSData dataWithContentsOfFile:kPFConfPath];
+    return config && [self fenceSectionInConfig:config].location != NSNotFound;
 }
 
 @end

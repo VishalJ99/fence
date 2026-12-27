@@ -632,7 +632,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
     BOOL appsRemoved = !self.appBlocker.isMonitoring && self.appBlocker.blockedBundleIDs.count == 0;
 
 	int pfStopCode = [pf stopBlock:false];
-	BOOL pfSuccess = ![pf containsSelfControlBlock];
+	BOOL pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
 
 	[hostBlockerSet removeSelfControlBlock];
 	NSError *hostsWriteError = nil;
@@ -650,8 +650,8 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	if(clearedSuccessfully)
 		NSLog(@"INFO: Block successfully cleared.");
 	else {
-		if (!pfSuccess) {
-			NSLog(@"WARNING: Error clearing pf block. Tring to clear using force.");
+		if (pfStopCode == 0 && !pfSuccess) {
+			NSLog(@"WARNING: PF configuration still contains the block. Retrying removal.");
 			forcePFRemovalAttempted = YES;
 			pfStopCode = [pf stopBlock:true];
 		}
@@ -661,7 +661,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 			hostsRestoreSucceeded = [hostBlockerSet restoreBackupHostsFile];
 		}
 
-		pfSuccess = ![pf containsSelfControlBlock];
+		pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
 		hostSuccess = ![hostBlockerSet containsSelfControlBlock];
 		clearedSuccessfully = pfSuccess && hostSuccess && appsRemoved;
 
@@ -719,8 +719,8 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
     [self.appBlocker stopMonitoring];
     [self.appBlocker clearAllBlockedApps];
 
-	[pf stopBlock: YES];
-	BOOL pfSuccess = ![pf containsSelfControlBlock];
+	int pfStopCode = [pf stopBlock:YES];
+	BOOL pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
 
 	[hostBlockerSet removeSelfControlBlock];
 	BOOL hostSuccess = [hostBlockerSet writeNewFileContents];
@@ -742,7 +742,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 			[hostBlockerSet restoreBackupHostsFile];
 		}
 
-		clearedSuccessfully = ![self blockIsActive];
+		clearedSuccessfully = pfSuccess && ![self blockIsActive];
 
 		if ([hostBlockerSet.defaultBlocker containsSelfControlBlock]) {
 			NSLog(@"ERROR: Host file backup could not be restored.  This may result in a permanent block.");
