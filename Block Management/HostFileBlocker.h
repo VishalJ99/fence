@@ -35,7 +35,8 @@ typedef NS_ERROR_ENUM(SCHostFileBlockerErrorDomain, SCHostFileBlockerError) {
 
 - (BOOL)deleteBackupHostsFile;
 
-- (void)revertFileContentsToDisk;
+// A missing file has no rules. Other read failures leave the block state unknown.
+- (BOOL)revertFileContentsToDisk;
 
 - (BOOL)writeNewFileContents;
 - (BOOL)writeNewFileContentsWithError:(NSError**)error;

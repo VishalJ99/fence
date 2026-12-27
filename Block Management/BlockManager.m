@@ -622,6 +622,25 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	}
 }
 
+- (BOOL)clearHostsWithError:(NSError **)error {
+    NSError *firstError = nil;
+    for (HostFileBlocker *blocker in hostBlockerSet.blockers) {
+        // Only edit a freshly read file that still contains our rules.
+        if (![blocker revertFileContentsToDisk]) {
+            if (!firstError) firstError = [NSError errorWithDomain:SCHostFileBlockerErrorDomain
+                                                             code:SCHostFileBlockerErrorFileNotReadable
+                                                         userInfo:nil];
+            continue;
+        }
+        if (![blocker containsSelfControlBlock]) continue;
+        [blocker removeSelfControlBlock];
+        NSError *fileError = nil;
+        if (![blocker writeNewFileContentsWithError:&fileError] && !firstError) firstError = fileError;
+    }
+    if (error) *error = firstError;
+    return !firstError && [hostBlockerSet revertFileContentsToDisk] && ![hostBlockerSet containsSelfControlBlock];
+}
+
 - (BOOL)clearBlock {
     unresolvedPortRules = nil;
     NSDate *startedAt = [NSDate date];
@@ -634,13 +653,8 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	int pfStopCode = [pf stopBlock:false];
 	BOOL pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
 
-	[hostBlockerSet removeSelfControlBlock];
 	NSError *hostsWriteError = nil;
-	BOOL hostSuccess = [hostBlockerSet writeNewFileContentsWithError:&hostsWriteError];
-	// Revert the host file blocker's file contents to disk so we can check
-	// whether or not it still contains the block (aka we messed up).
-	[hostBlockerSet revertFileContentsToDisk];
-	hostSuccess = hostSuccess && ![hostBlockerSet containsSelfControlBlock];
+	BOOL hostSuccess = [self clearHostsWithError:&hostsWriteError];
 
 	BOOL clearedSuccessfully = hostSuccess && pfSuccess && appsRemoved;
 	BOOL forcePFRemovalAttempted = NO;
@@ -659,13 +673,13 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 			NSLog(@"WARNING: Error removing hostfile block.  Attempting to restore host file backup.");
 			hostsRestoreAttempted = YES;
 			hostsRestoreSucceeded = [hostBlockerSet restoreBackupHostsFile];
+			hostSuccess = hostsRestoreSucceeded;
 		}
 
 		pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
-		hostSuccess = ![hostBlockerSet containsSelfControlBlock];
 		clearedSuccessfully = pfSuccess && hostSuccess && appsRemoved;
 
-		if ([hostBlockerSet.defaultBlocker containsSelfControlBlock]) {
+		if (!hostSuccess) {
 			NSLog(@"ERROR: Host file backup could not be restored.  This may result in a permanent block.");
 		}
 		if ([pf containsSelfControlBlock]) {
@@ -722,12 +736,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	int pfStopCode = [pf stopBlock:YES];
 	BOOL pfSuccess = pfStopCode == 0 && ![pf containsSelfControlBlock];
 
-	[hostBlockerSet removeSelfControlBlock];
-	BOOL hostSuccess = [hostBlockerSet writeNewFileContents];
-	// Revert the host file blocker's file contents to disk so we can check
-	// whether or not it still contains the block (aka we messed up).
-	[hostBlockerSet revertFileContentsToDisk];
-	hostSuccess = hostSuccess && ![hostBlockerSet containsSelfControlBlock];
+	BOOL hostSuccess = [self clearHostsWithError:nil];
 
 	BOOL clearedSuccessfully = hostSuccess && pfSuccess;
 
@@ -739,12 +748,12 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 		}
 		if (!hostSuccess) {
 			NSLog(@"WARNING: Error removing hostfile block.  Attempting to restore host file backup.");
-			[hostBlockerSet restoreBackupHostsFile];
+			hostSuccess = [hostBlockerSet restoreBackupHostsFile];
 		}
 
-		clearedSuccessfully = pfSuccess && ![self blockIsActive];
+		clearedSuccessfully = pfSuccess && hostSuccess;
 
-		if ([hostBlockerSet.defaultBlocker containsSelfControlBlock]) {
+		if (!hostSuccess) {
 			NSLog(@"ERROR: Host file backup could not be restored.  This may result in a permanent block.");
 		}
 		if (clearedSuccessfully) {

@@ -40,6 +40,19 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 "::1             localhost\n"
 "fe80::1%lo0	localhost\n\n";
 
+static NSMutableString *SCReadHostsFile(NSString *path, NSStringEncoding *encoding, NSError **error) {
+    NSError *readError = nil;
+    NSMutableString *contents = [NSMutableString stringWithContentsOfFile:path usedEncoding:encoding error:&readError];
+    if (!contents && [readError.domain isEqual:NSCocoaErrorDomain] &&
+        (readError.code == NSFileReadUnknownStringEncodingError || readError.code == NSFileReadInapplicableStringEncodingError)) {
+        // Latin-1 preserves each byte of legacy comments while we edit ASCII rules.
+        contents = [NSMutableString stringWithContentsOfFile:path encoding:NSISOLatin1StringEncoding error:&readError];
+        if (contents && encoding) *encoding = NSISOLatin1StringEncoding;
+    }
+    if (error) *error = contents ? nil : readError;
+    return contents;
+}
+
 @implementation HostFileBlocker
 
 - (instancetype)init {
@@ -50,11 +63,7 @@ NSString* const kDefaultHostsFileContents = @"##\n"
         hostFilePath = path;
 		fileMan = [[NSFileManager alloc] init];
 		strLock = [[NSLock alloc] init];
-		newFileContents = [NSMutableString stringWithContentsOfFile: hostFilePath usedEncoding: &stringEnc error: NULL];
-		if(!newFileContents) {
-			// if we lost our hosts file, replace it with the OS X default
-			newFileContents = [NSMutableString stringWithString: kDefaultHostsFileContents];
-		}
+		[self revertFileContentsToDisk];
 	}
 
 	return self;
@@ -62,23 +71,22 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 
 + (BOOL)blockFoundInHostsFile {
     // last try if we can't find a block anywhere: check the host file, and see if a block is in there
-    NSString* hostFileContents = [NSString stringWithContentsOfFile: kHostFileBlockerPath encoding: NSUTF8StringEncoding error: NULL];
-    if(hostFileContents != nil && [hostFileContents rangeOfString: kHostFileBlockerSelfControlHeader].location != NSNotFound) {
-        return YES;
-    }
-    
-    return NO;
+    return [SCReadHostsFile(kHostFileBlockerPath, NULL, NULL) containsString:kHostFileBlockerSelfControlHeader];
 }
 
-- (void)revertFileContentsToDisk {
+- (BOOL)revertFileContentsToDisk {
 	[strLock lock];
 
-	newFileContents = [NSMutableString stringWithContentsOfFile: hostFilePath usedEncoding: &stringEnc error: NULL];
-	if(!newFileContents) {
-		newFileContents = [NSMutableString stringWithString: kDefaultHostsFileContents];
+	NSError *error = nil;
+	newFileContents = SCReadHostsFile(hostFilePath, &stringEnc, &error);
+	if ([error.domain isEqual:NSCocoaErrorDomain] && error.code == NSFileReadNoSuchFileError) {
+		stringEnc = NSUTF8StringEncoding;
+		newFileContents = [kDefaultHostsFileContents mutableCopy];
 	}
+	BOOL success = newFileContents != nil;
 
 	[strLock unlock];
+	return success;
 }
 
 - (BOOL)writeNewFileContents {
@@ -124,10 +132,7 @@ NSString* const kDefaultHostsFileContents = @"##\n"
     [strLock unlock];
 
     NSError* readError = nil;
-    NSStringEncoding diskEncoding = NSUTF8StringEncoding;
-    NSString* diskContents = [NSString stringWithContentsOfFile:hostFilePath
-                                                   usedEncoding:&diskEncoding
-                                                          error:&readError];
+    NSString* diskContents = SCReadHostsFile(hostFilePath, NULL, &readError);
     if (diskContents == nil) {
         if (readError == nil) {
             readError = [NSError errorWithDomain:SCHostFileBlockerErrorDomain
@@ -161,19 +166,9 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 
 - (BOOL)createBackupHostsFileWithError:(NSError**)error {
     NSString* backupPath = [self backupHostFilePath];
-    NSError* fileError = nil;
+    BOOL exists = [fileMan fileExistsAtPath:hostFilePath];
 
-	if (![fileMan fileExistsAtPath: hostFilePath]) {
-		if (![kDefaultHostsFileContents writeToFile:hostFilePath
-                                         atomically:YES
-                                           encoding:NSUTF8StringEncoding
-                                              error:&fileError]) {
-            if (error) *error = fileError;
-            return NO;
-        }
-	}
-
-	if(![fileMan isReadableFileAtPath: hostFilePath]) {
+	if (!newFileContents || (exists && ![fileMan isReadableFileAtPath:hostFilePath])) {
 		if (error) {
             *error = [NSError errorWithDomain:SCHostFileBlockerErrorDomain
                                          code:SCHostFileBlockerErrorFileNotReadable
@@ -181,6 +176,11 @@ NSString* const kDefaultHostsFileContents = @"##\n"
         }
 		return NO;
 	}
+
+    if (!exists) {
+        NSData *defaults = [kDefaultHostsFileContents dataUsingEncoding:NSUTF8StringEncoding];
+        if (![defaults writeToFile:hostFilePath options:NSDataWritingWithoutOverwriting error:error]) return NO;
+    }
 
     // The backup is a sibling of the live file. Never recursively remove a collision.
     if ([fileMan fileExistsAtPath:backupPath] && ![self deleteBackupHostsFile]) {
@@ -199,13 +199,12 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 - (BOOL)restoreBackupHostsFile {
     NSString* path = [self backupHostFilePath];
     if (![[[fileMan attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular]) return NO;
-    NSString* contents = [NSString stringWithContentsOfFile:path usedEncoding:NULL error:nil];
+    NSString* contents = SCReadHostsFile(path, NULL, NULL);
     if (!contents.length || [contents containsString:kHostFileBlockerSelfControlHeader]) return NO;
 
     // A failed rename leaves both the live file and the recovery copy in place.
     if (rename(path.fileSystemRepresentation, hostFilePath.fileSystemRepresentation) != 0) return NO;
-    [self revertFileContentsToDisk];
-    return YES;
+    return [self revertFileContentsToDisk] && ![self containsSelfControlBlock];
 }
 
 - (void)addSelfControlBlockHeader {
@@ -243,7 +242,7 @@ NSString* const kDefaultHostsFileContents = @"##\n"
     [strLock lock];
     NSRange footerLocation = [newFileContents rangeOfString: kHostFileBlockerSelfControlFooter];
     BOOL appended = NO;
-    if (footerLocation.location == NSNotFound) {
+    if (!newFileContents || footerLocation.location == NSNotFound) {
         // we can't append if a block isn't in the file already!
         NSLog(@"WARNING: can't append to host block because footer can't be found");
     } else {
@@ -265,7 +264,7 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 - (BOOL)containsSelfControlBlock {
 	[strLock lock];
 
-    BOOL ret = ([newFileContents rangeOfString: kHostFileBlockerSelfControlHeader].location != NSNotFound);
+    BOOL ret = [newFileContents containsString:kHostFileBlockerSelfControlHeader];
 
 	[strLock unlock];
 	return ret;
@@ -273,8 +272,8 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 
 - (BOOL)containsCompleteSelfControlBlock {
     [strLock lock];
-    BOOL containsHeader = [newFileContents rangeOfString:kHostFileBlockerSelfControlHeader].location != NSNotFound;
-    BOOL containsFooter = [newFileContents rangeOfString:kHostFileBlockerSelfControlFooter].location != NSNotFound;
+    BOOL containsHeader = [newFileContents containsString:kHostFileBlockerSelfControlHeader];
+    BOOL containsFooter = [newFileContents containsString:kHostFileBlockerSelfControlFooter];
     [strLock unlock];
     return containsHeader && containsFooter;
 }

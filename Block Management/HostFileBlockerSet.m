@@ -52,10 +52,12 @@
     return ret;
 }
 
-- (void)revertFileContentsToDisk {
+- (BOOL)revertFileContentsToDisk {
+    BOOL success = YES;
     for (HostFileBlocker* blocker in self.blockers) {
-        [blocker revertFileContentsToDisk];
+        if (![blocker revertFileContentsToDisk]) success = NO;
     }
+    return success;
 }
 
 - (BOOL)writeNewFileContents {
@@ -120,6 +122,10 @@
 - (BOOL)restoreBackupHostsFile {
     BOOL ret = YES;
     for (HostFileBlocker* blocker in self.blockers) {
+        if (![blocker revertFileContentsToDisk]) {
+            ret = NO;
+            continue;
+        }
         // Another copy may have failed while this one was cleaned successfully.
         if (![blocker containsSelfControlBlock]) continue;
         BOOL blockerSucceeded = [blocker restoreBackupHostsFile];
