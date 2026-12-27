@@ -18,6 +18,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Reload all data
 - (void)reloadData;
 
+/// Returns YES if a changed schedule draft needs a decision before Close or Quit.
+- (BOOL)confirmDiscardIfNeeded:(void (^)(BOOL discard))completion;
+
 /// Present the existing recurring-commitment extension sheet.
 - (void)presentExtendCommitmentSheet;
 

@@ -1134,17 +1134,21 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         NSBeep();
         return NO;
     }
-    if ([self hasUnsavedWindowChanges]) {
-        NSAlert *alert = [NSAlert new];
-        alert.messageText = @"Discard your schedule changes?";
-        alert.informativeText = @"Your changes haven’t been saved. Keep editing to review or save them.";
-        [alert addButtonWithTitle:@"Keep Editing"];
-        [alert addButtonWithTitle:@"Discard Changes"];
-        [alert beginSheetModalForWindow:sender completionHandler:^(NSModalResponse response) {
-            if (response == NSAlertSecondButtonReturn) [sender close];
-        }];
-        return NO;
-    }
+    return ![self confirmDiscardIfNeeded:^(BOOL discard) {
+        if (discard) [sender close];
+    }];
+}
+
+- (BOOL)confirmDiscardIfNeeded:(void (^)(BOOL))completion {
+    if (self.scheduleEditSaving || ![self hasUnsavedWindowChanges]) return NO;
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Discard your schedule changes?";
+    alert.informativeText = @"Your changes haven’t been saved. Keep editing to review or save them.";
+    [alert addButtonWithTitle:@"Keep Editing"];
+    [alert addButtonWithTitle:@"Discard Changes"];
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+        completion(response == NSAlertSecondButtonReturn);
+    }];
     return YES;
 }
 

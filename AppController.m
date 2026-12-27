@@ -708,13 +708,15 @@ static BOOL SCFileExistsAtPath(NSString *path) {
 }
 
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
-    // Always allow quit - user should never be trapped in modal state
-    // Clean up any open sheets first
+    // End any existing sheet before asking about a changed calendar draft.
     for (NSWindow *window in [NSApp windows]) {
         if (window.attachedSheet) {
             [window endSheet:window.attachedSheet];
         }
     }
+    if ([self.weekScheduleWindowController confirmDiscardIfNeeded:^(BOOL discard) {
+        [sender replyToApplicationShouldTerminate:discard];
+    }]) return NSTerminateLater;
     return NSTerminateNow;
 }
 
