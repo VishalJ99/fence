@@ -463,7 +463,13 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
     if (enabled) {
         [config appendData:[kPFFenceSection dataUsingEncoding:NSUTF8StringEncoding]];
     } else {
-        [config replaceBytesInRange:section withBytes:NULL length:0];
+        // Keep the leading LF when removing it would join two unrelated rules.
+        const unsigned char *bytes = config.bytes;
+        NSUInteger after = NSMaxRange(section);
+        BOOL needsLF = section.location && bytes[section.location - 1] != '\n' &&
+            after < config.length && bytes[after] != '\n' &&
+            !(bytes[after] == '\r' && after + 1 < config.length && bytes[after + 1] == '\n');
+        [config replaceBytesInRange:section withBytes:"\n" length:needsLF ? 1 : 0];
     }
     return [config writeToFile:kPFConfPath options:NSDataWritingAtomic error:error];
 }

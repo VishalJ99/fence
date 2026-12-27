@@ -53,6 +53,38 @@ static NSMutableString *SCReadHostsFile(NSString *path, NSStringEncoding *encodi
     return contents;
 }
 
+// Leave malformed sections intact so cleanup reports failure instead of guessing ownership.
+static NSMutableString *SCWithoutHostsBlock(NSString *text) {
+    NSMutableString *kept = [NSMutableString string];
+    NSRegularExpression *rule = [NSRegularExpression regularExpressionWithPattern:@"\\A(?:0\\.0\\.0\\.0|::)\t[^\\s#]+\\z"
+                                                                          options:0 error:NULL];
+    BOOL inside = NO;
+    for (NSUInteger start = 0; start < text.length;) {
+        NSRange lf = [text rangeOfString:@"\n" options:NSLiteralSearch range:NSMakeRange(start, text.length - start)];
+        NSUInteger end = lf.location == NSNotFound ? text.length : NSMaxRange(lf);
+        NSString *row = [text substringWithRange:NSMakeRange(start, end - start)];
+        start = end;
+        NSString *line = lf.location == NSNotFound ? row : [row substringToIndex:row.length - 1];
+        if ([line hasSuffix:@"\r"]) line = [line substringToIndex:line.length - 1];
+
+        if ([line isEqualToString:kHostFileBlockerSelfControlHeader]) {
+            if (inside) return nil;
+            inside = YES;
+            // The header prepends one LF. Keep it only if two surviving lines need it.
+            if ([kept hasSuffix:@"\n"] && ![kept hasSuffix:@"\r\n"])
+                [kept deleteCharactersInRange:NSMakeRange(kept.length - 1, 1)];
+        } else if ([line isEqualToString:kHostFileBlockerSelfControlFooter]) {
+            if (!inside) return nil;
+            inside = NO;
+        } else {
+            if (inside && [rule firstMatchInString:line options:0 range:NSMakeRange(0, line.length)]) continue;
+            if (kept.length && [kept characterAtIndex:kept.length - 1] != '\n' && line.length) [kept appendString:@"\n"];
+            [kept appendString:row];
+        }
+    }
+    return inside ? nil : kept;
+}
+
 @implementation HostFileBlocker
 
 - (instancetype)init {
@@ -202,6 +234,15 @@ static NSMutableString *SCReadHostsFile(NSString *path, NSStringEncoding *encodi
     NSString* contents = SCReadHostsFile(path, NULL, NULL);
     if (!contents.length || [contents containsString:kHostFileBlockerSelfControlHeader]) return NO;
 
+    // Automatic recovery of a marked file must not roll back another writer's edits.
+    NSStringEncoding encoding;
+    NSString *live = SCReadHostsFile(hostFilePath, &encoding, NULL);
+    if (!live) return NO;
+    if ([live containsString:kHostFileBlockerSelfControlHeader] || [live containsString:kHostFileBlockerSelfControlFooter]) {
+        NSData *clean = [SCWithoutHostsBlock(live) dataUsingEncoding:encoding];
+        if (![clean isEqualToData:[NSData dataWithContentsOfFile:path]]) return NO;
+    }
+
     // A failed rename leaves both the live file and the recovery copy in place.
     if (rename(path.fileSystemRepresentation, hostFilePath.fileSystemRepresentation) != 0) return NO;
     return [self revertFileContentsToDisk] && ![self containsSelfControlBlock];
@@ -279,52 +320,10 @@ static NSMutableString *SCReadHostsFile(NSString *path, NSStringEncoding *encodi
 }
 
 - (void)removeSelfControlBlock {
-	if(![self containsSelfControlBlock])
-		return;
-
-	[strLock lock];
-
-	NSRange startRange = [newFileContents rangeOfString: kHostFileBlockerSelfControlHeader];
-	NSRange endRange = [newFileContents rangeOfString: kHostFileBlockerSelfControlFooter];
-
-    // generate a delete range that properly removes the block from the hosts file
-    NSUInteger deleteRangeStart = startRange.location;
-    NSUInteger deleteRangeLength;
-
-    // there are usually newlines placed before/after the header/footer
-    // we should remove them if possible to keep the hosts file looking tidy
-    // only remove the previous character if we aren't at the start of the file (or we'll crash)
-    if (deleteRangeStart > 0) {
-        unichar prevChar = [newFileContents characterAtIndex: deleteRangeStart - 1];
-        // if the previous character isn't a newline, don't delete it
-        if ([[NSCharacterSet newlineCharacterSet] characterIsMember: prevChar]) {
-            deleteRangeStart--;
-        }
-    }
-        
-    NSUInteger maxDeleteLength = [newFileContents length] - deleteRangeStart;
-    // if we lost the block footer somehow... well, crap, just delete everything below the header
-    // this isn't ideal and we might bork other stuff, but it's better than leaving the block on
-    if (endRange.location == NSNotFound) {
-        deleteRangeLength = maxDeleteLength;
-    } else {
-        deleteRangeLength = MIN(maxDeleteLength, (endRange.location + endRange.length) - deleteRangeStart);
-        
-        // as above, look at removing the excess newline if possible
-        if (deleteRangeLength < maxDeleteLength) {
-            unichar nextChar = [newFileContents characterAtIndex: deleteRangeStart + deleteRangeLength];
-            // if the next character isn't a newline, don't delete it
-            if ([[NSCharacterSet newlineCharacterSet] characterIsMember: nextChar]) {
-                deleteRangeLength++;
-            }
-        }
-    }
-
-	NSRange deleteRange = NSMakeRange(deleteRangeStart, deleteRangeLength);
-
-	[newFileContents deleteCharactersInRange: deleteRange];
-
-	[strLock unlock];
+    [strLock lock];
+    if ([newFileContents containsString:kHostFileBlockerSelfControlHeader])
+        newFileContents = SCWithoutHostsBlock(newFileContents) ?: newFileContents;
+    [strLock unlock];
 }
 
 @end
