@@ -66,12 +66,17 @@
     }
 }
 
-+ (void)clearCachesIfRequested {
-    SCSettings* settings = [SCSettings sharedSettings];
-    if(![settings boolForKey: @"ClearCaches"]) {
-        return;
++ (BOOL)shouldClearCaches {
+    SCSettings *settings = SCSettings.sharedSettings;
+    if (![settings boolForKey:@"ClearCaches"]) return NO;
+    if ([settings boolForKey:@"ActiveBlockAsWhitelist"]) return YES;
+    for (NSString *entry in [settings valueForKey:@"ActiveBlocklist"]) {
+        if (![entry hasPrefix:@"app:"]) return YES;
     }
-    
+    return NO;
+}
+
++ (void)clearCaches {
     NSError* err = [SCHelperToolUtilities clearBrowserCaches];
     if (err) {
         NSLog(@"WARNING: Error clearing browser caches: %@", err);
@@ -79,6 +84,10 @@
     }
 
     [SCHelperToolUtilities clearOSDNSCache];
+}
+
++ (void)clearCachesIfRequested {
+    if ([self shouldClearCaches]) [self clearCaches];
 }
 
 + (NSError*)clearBrowserCaches {
@@ -168,12 +177,14 @@
     // lets the daemon retry a partial teardown instead of claiming the block
     // ended while PF or hosts rules remain installed.
     BlockManager *blockManager = [BlockManager new];
+    // Successful teardown removes the list used to distinguish apps from sites.
+    BOOL clearCaches = [self shouldClearCaches];
     BOOL teardownVerified = [blockManager clearBlock];
     NSDictionary<NSString *, id> *teardownResult = blockManager.lastTeardownResult ?: @{};
     if (result != NULL) *result = teardownResult;
     NSLog(@"Block teardown result: %@", teardownResult);
     
-    [SCHelperToolUtilities clearCachesIfRequested];
+    if (clearCaches) [self clearCaches];
 
     // play a sound letting
     if (teardownVerified) {
