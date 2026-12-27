@@ -93,7 +93,8 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
 }
 
 - (void)addBlockedApp:(NSString*)bundleID {
-    if (!bundleID || bundleID.length == 0) return;
+    // Even a saved list must leave Emergency Unlock reachable.
+    if (bundleID.length == 0 || [bundleID isEqualToString:SCFenceAppBundleIdentifier]) return;
 
     [self.blockLock lock];
     [self.mutableBlockedBundleIDs addObject:bundleID];

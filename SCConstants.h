@@ -10,6 +10,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 extern OSStatus const AUTH_CANCELLED_STATUS;
+FOUNDATION_EXPORT NSString * const SCFenceAppBundleIdentifier;
 
 @interface SCConstants : NSObject
 

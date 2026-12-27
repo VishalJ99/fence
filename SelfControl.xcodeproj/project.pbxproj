@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		C44400000000000000000001 /* SCBundleEditorController.m in Sources */ = {isa = PBXBuildFile; fileRef = 228355212EFB7C8100E77469 /* SCBundleEditorController.m */; };
+		971A79A53000000000000001 /* SCUIUtilities.m in Sources */ = {isa = PBXBuildFile; fileRef = CB81AC2925B909E1006956F7 /* SCUIUtilities.m */; };
 		B44400000000000000000003 /* SCTravelTimezoneManager.m in Sources */ = {isa = PBXBuildFile; fileRef = B44400000000000000000002 /* SCTravelTimezoneManager.m */; };
 		B44400000000000000000004 /* SCTravelTimezoneManager.m in Sources */ = {isa = PBXBuildFile; fileRef = B44400000000000000000002 /* SCTravelTimezoneManager.m */; };
 		B44400000000000000000006 /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B44400000000000000000005 /* CoreLocation.framework */; };
@@ -4117,6 +4118,7 @@
 			files = (
 				C90D00000000000000000004 /* SCCountdownWarningController.m in Sources */,
 				C44400000000000000000001 /* SCBundleEditorController.m in Sources */,
+				971A79A53000000000000001 /* SCUIUtilities.m in Sources */,
 				B44400000000000000000009 /* SCTravelTimezoneManagerTests.m in Sources */,
 				B44400000000000000000004 /* SCTravelTimezoneManager.m in Sources */,
 				F44400000000000000000040 /* NSString+IPAddress.m in Sources */,
