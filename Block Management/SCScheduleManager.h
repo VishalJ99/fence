@@ -255,7 +255,10 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 /// Returns status string for a specific bundle
 - (NSString *)statusStringForBundleID:(NSString *)bundleID;
 
-/// Checks if a bundle WOULD be allowed right now (for display)
+/// The menu and calendar show effective access, including items shared with other bundles.
+- (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor * _Nonnull * _Nonnull)color;
+
+/// Whether this bundle's own schedule allows access right now.
 - (BOOL)wouldBundleBeAllowed:(NSString *)bundleID;
 
 /// Returns the next effective recurring boundary where one or more enabled

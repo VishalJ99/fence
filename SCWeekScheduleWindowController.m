@@ -811,25 +811,19 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     }
 
     for (SCBlockBundle *bundle in manager.bundles) {
-        BOOL allowed = [manager wouldBundleBeAllowed:bundle.bundleID];
-        NSString *statusStr = [manager statusStringForBundleID:bundle.bundleID];
+        NSColor *statusColor;
+        NSString *statusText = [manager displayStatusForBundle:bundle color:&statusColor];
 
         // Skip bundles with no recurring schedule.
-        if (statusStr.length == 0) continue;
+        if (statusText.length == 0) continue;
 
         // Create pill container
         NSView *pill = [[NSView alloc] init];
         pill.wantsLayer = YES;
         pill.layer.cornerRadius = 6;
 
-        // Set background color based on allowed/blocked state
-        if (allowed) {
-            pill.layer.backgroundColor = [[NSColor systemGreenColor] colorWithAlphaComponent:0.25].CGColor;
-            pill.layer.borderColor = [[NSColor systemGreenColor] colorWithAlphaComponent:0.5].CGColor;
-        } else {
-            pill.layer.backgroundColor = [[NSColor systemRedColor] colorWithAlphaComponent:0.25].CGColor;
-            pill.layer.borderColor = [[NSColor systemRedColor] colorWithAlphaComponent:0.5].CGColor;
-        }
+        pill.layer.backgroundColor = [statusColor colorWithAlphaComponent:0.25].CGColor;
+        pill.layer.borderColor = [statusColor colorWithAlphaComponent:0.5].CGColor;
         pill.layer.borderWidth = 1.0;
 
         // Create horizontal stack inside pill
@@ -850,12 +844,9 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         nameLabel.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
         nameLabel.textColor = [NSColor labelColor];
 
-        // Status text (e.g., "blocked till 5pm" or "allowed till 8pm")
-        NSString *statusWord = allowed ? @"allowed" : @"blocked";
-        NSString *statusText = [NSString stringWithFormat:@"%@ %@", statusWord, statusStr];
         NSTextField *statusLabel = [NSTextField labelWithString:statusText];
         statusLabel.font = [NSFont systemFontOfSize:11];
-        statusLabel.textColor = allowed ? [NSColor systemGreenColor] : [NSColor systemRedColor];
+        statusLabel.textColor = statusColor;
 
         [pillStack addArrangedSubview:colorDot];
         [pillStack addArrangedSubview:nameLabel];

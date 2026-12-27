@@ -3195,6 +3195,38 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
 #pragma mark - Status Display
 
+- (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor **)color {
+    if (self.hasRecurringCommitment && ![self isBundleProtected:bundle.bundleID]) {
+        *color = NSColor.secondaryLabelColor;
+        return @"Not in active session";
+    }
+
+    BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
+    *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
+    NSSet *items = [NSSet setWithArray:bundle.entries];
+    NSMutableSet *blocked = [NSMutableSet set];
+    NSString *source = nil;
+    BOOL shared = NO;
+    for (SCBlockBundle *other in self.recurringEnforcedBundles) {
+        if (!other.enabled || [other.bundleID isEqual:bundle.bundleID] ||
+            ![items intersectsSet:[NSSet setWithArray:other.entries]]) continue;
+        shared = YES;
+        if ([self wouldBundleBeAllowed:other.bundleID]) continue;
+        [blocked addObjectsFromArray:other.entries];
+        source = source ? @"other bundles" : other.name;
+    }
+    if (allowed && source) {
+        BOOL all = [items isSubsetOfSet:blocked];
+        *color = all ? NSColor.systemRedColor : NSColor.systemOrangeColor;
+        return [NSString stringWithFormat:all ? @"blocked by %@" : @"partly blocked by %@", source];
+    }
+
+    // A single schedule's next change cannot predict access to shared items.
+    NSString *duration = shared ? @"now" : [self statusStringForBundleID:bundle.bundleID];
+    if (!duration.length) return @"";
+    return [NSString stringWithFormat:@"%@ %@", allowed ? @"allowed" : @"blocked", duration];
+}
+
 - (NSString *)statusStringForBundleID:(NSString *)bundleID {
     if (self.hasRecurringCommitment && ![self isBundleProtected:bundleID]) return @"Not in active session";
     SCWeeklySchedule *schedule = [self recurringScheduleForBundleID:bundleID];

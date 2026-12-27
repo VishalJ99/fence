@@ -214,15 +214,10 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
             if (breakSuspendsEnforcement) break;
             if (!bundle.enabled || bundle.entries.count == 0) continue;
 
-            BOOL scheduleAllows = [manager wouldBundleBeAllowed:bundle.bundleID];
-            NSString *statusStr = [manager statusStringForBundleID:bundle.bundleID];
-
-            // Skip bundles with no schedule for current week
-            if (statusStr.length == 0) continue;
-
-            NSString *statusWord = scheduleAllows ? @"allowed" : @"blocked";
-            NSColor *statusColor = scheduleAllows ? [NSColor systemGreenColor] : [NSColor systemRedColor];
-            NSString *fullText = [NSString stringWithFormat:@"● %@ %@ %@", bundle.name, statusWord, statusStr];
+            NSColor *statusColor;
+            NSString *status = [manager displayStatusForBundle:bundle color:&statusColor];
+            if (status.length == 0) continue;
+            NSString *fullText = [NSString stringWithFormat:@"● %@ %@", bundle.name, status];
 
             NSMenuItem *bundleItem = [[NSMenuItem alloc] initWithTitle:fullText
                                                                 action:nil
