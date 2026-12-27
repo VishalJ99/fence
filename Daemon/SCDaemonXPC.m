@@ -2715,21 +2715,8 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         NSDictionary *commitment = SCDaemonOwnedRecurringCommitment(oldRecurring, self.clientUID,
             commitmentID, generation);
         NSDictionary *updated = commitment == nil ? nil : [SCDaemonScheduler recurringCommitment:commitment
-            strictifyingSegments:validated maximumEntries:SCDaemonConsistencyMaximumEntries];
-        if (updated != nil && protectedBundles != nil) {
-            NSDictionary *membership = [SCDaemonScheduler recurringCommitment:commitment protectingBundles:protectedBundles];
-            if (membership == nil) updated = nil;
-            else {
-                NSMutableDictionary *combined = [updated mutableCopy];
-                combined[@"protectedBundles"] = membership[@"protectedBundles"];
-                updated = combined;
-            }
-        } else if (updated != nil && commitment[@"protectedBundles"] != nil) {
-            // Older clients cannot silently replace a membership-aware calendar.
-            updated = nil;
-        }
-        if (updated != nil && updated[@"protectedBundles"] != nil &&
-            ![SCDaemonScheduler protectedBundles:updated[@"protectedBundles"] areCoveredBySegments:updated[@"segments"]]) updated = nil;
+            strictifyingSegments:validated protectedBundles:protectedBundles
+            maximumEntries:SCDaemonConsistencyMaximumEntries];
         if (updated == nil) {
             resultError = [SCErr errorWithCode:403
                 subDescription:@"The calendar would weaken the current commitment or is out of date"];

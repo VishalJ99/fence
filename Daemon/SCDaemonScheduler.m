@@ -435,11 +435,18 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
 
 + (NSDictionary<NSString *, id> *)recurringCommitment:(NSDictionary<NSString *, id> *)commitment
                                strictifyingSegments:(NSArray<NSDictionary<NSString *, id> *> *)segments
+                                   protectedBundles:(NSArray<NSDictionary<NSString *, id> *> *)profiles
                                      maximumEntries:(NSUInteger)maximumEntries {
     if (![commitment isKindOfClass:[NSDictionary class]] ||
         !SCDaemonSchedulerRecurringCommitmentIsValid(commitment[@"commitmentID"], commitment, 0) ||
         ![segments isKindOfClass:[NSArray class]]) return nil;
-    NSMutableDictionary *updated = [commitment mutableCopy];
+    // New segments can name a bundle joining in this same save. Validate
+    // them against the proposed membership, never the previous snapshot.
+    if (profiles == nil && commitment[@"protectedBundles"] != nil) return nil;
+    NSDictionary *membership = profiles == nil ? commitment :
+        [self recurringCommitment:commitment protectingBundles:profiles];
+    if (membership == nil) return nil;
+    NSMutableDictionary *updated = [membership mutableCopy];
     updated[@"segments"] = [segments copy];
     if (!SCDaemonSchedulerRecurringCommitmentIsValid(commitment[@"commitmentID"], updated, 0)) return nil;
     NSUInteger aggregate = 0;

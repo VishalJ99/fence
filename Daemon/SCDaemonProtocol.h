@@ -27,7 +27,8 @@ typedef NS_ENUM(NSInteger, SCDaemonProtocolVersion) {
     SCDaemonProtocolVersionRecurringBundleAppend = 10,
     SCDaemonProtocolVersionRecurringCalendarStrictification = 11,
     SCDaemonProtocolVersionRecurringBundleMembership = 12,
-    SCDaemonProtocolVersionCurrent = SCDaemonProtocolVersionRecurringBundleMembership,
+    SCDaemonProtocolVersionBlockingFixes = 13,
+    SCDaemonProtocolVersionCurrent = SCDaemonProtocolVersionBlockingFixes,
 };
 
 // These names are intentionally static and contain no blocklist or user data.

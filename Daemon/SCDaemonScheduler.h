@@ -79,9 +79,11 @@ typedef void (^SCDaemonSchedulerAnomalyHandler)(NSDictionary<NSString *, id> *fi
                                             maximumEntries:(NSUInteger)maximumEntries;
 
 /// Replaces a template only if each old blocked entry AND source bundle is
-/// still present at every old blocked minute. All other root fields survive.
+/// still present at every old blocked minute. Check new members and their
+/// segments together, preserving the original commitment envelope.
 + (nullable NSDictionary<NSString *, id> *)recurringCommitment:(NSDictionary<NSString *, id> *)commitment
                                        strictifyingSegments:(NSArray<NSDictionary<NSString *, id> *> *)segments
+                                           protectedBundles:(nullable NSArray<NSDictionary<NSString *, id> *> *)profiles
                                              maximumEntries:(NSUInteger)maximumEntries;
 
 /// Resolves a fresh effective occurrence from an authoritative commitment,

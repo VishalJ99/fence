@@ -615,7 +615,7 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     NSDictionary *original = [self calendarCommitmentAtDate:date];
     NSArray *segments = [self splitCalendarSegmentsForCommitment:original];
     NSDictionary *updated = [SCDaemonScheduler recurringCommitment:original
-        strictifyingSegments:segments maximumEntries:4096];
+        strictifyingSegments:segments protectedBundles:nil maximumEntries:4096];
     XCTAssertNotNil(updated);
     for (NSString *key in original) {
         if (![key isEqual:@"segments"]) XCTAssertEqualObjects(updated[key], original[key]);
@@ -623,7 +623,7 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     XCTAssertEqualObjects(updated[@"segments"], segments);
     XCTAssertEqual([original[@"segments"] count], 1U, @"No in-place mutation of the root record");
     XCTAssertEqualObjects(updated, [SCDaemonScheduler recurringCommitment:updated
-        strictifyingSegments:segments maximumEntries:4096], @"Exact retries remain valid");
+        strictifyingSegments:segments protectedBundles:nil maximumEntries:4096], @"Exact retries remain valid");
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:updated
         format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     NSDictionary *restored = [NSPropertyListSerialization propertyListWithData:data
@@ -651,11 +651,11 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
         [middle addEntriesFromDictionary:change];
         candidate[1] = middle;
         XCTAssertNil([SCDaemonScheduler recurringCommitment:original
-            strictifyingSegments:candidate maximumEntries:4096], @"Rejected %@", change);
+            strictifyingSegments:candidate protectedBundles:nil maximumEntries:4096], @"Rejected %@", change);
     }
-    XCTAssertNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:@[] maximumEntries:4096]);
-    XCTAssertNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:segments maximumEntries:3]);
-    XCTAssertNotNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:segments maximumEntries:4]);
+    XCTAssertNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:@[] protectedBundles:nil maximumEntries:4096]);
+    XCTAssertNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:segments protectedBundles:nil maximumEntries:3]);
+    XCTAssertNotNil([SCDaemonScheduler recurringCommitment:original strictifyingSegments:segments protectedBundles:nil maximumEntries:4]);
 }
 
 - (void)testCalendarStrictificationRejectsStaleProposalAfterConcurrentBundleAddition {
@@ -664,7 +664,7 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     NSArray *stale = [self splitCalendarSegmentsForCommitment:original];
     NSDictionary *current = [SCDaemonScheduler recurringCommitment:original
         appendingEntries:@[@"concurrent.example"] forBundleID:SCSchedulerTestBundleID maximumEntries:4096];
-    XCTAssertNil([SCDaemonScheduler recurringCommitment:current strictifyingSegments:stale maximumEntries:4096]);
+    XCTAssertNil([SCDaemonScheduler recurringCommitment:current strictifyingSegments:stale protectedBundles:nil maximumEntries:4096]);
     XCTAssertTrue([current[@"segments"][0][@"blocklist"] containsObject:@"concurrent.example"]);
 }
 
@@ -673,7 +673,7 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     NSDictionary *original = [self calendarCommitmentAtDate:date];
     NSDictionary *stale = [SCDaemonScheduler recurringRecordAtDate:date commitment:original activeBreaks:@{}];
     NSDictionary *updated = [SCDaemonScheduler recurringCommitment:original
-        strictifyingSegments:[self splitCalendarSegmentsForCommitment:original] maximumEntries:4096];
+        strictifyingSegments:[self splitCalendarSegmentsForCommitment:original] protectedBundles:nil maximumEntries:4096];
     NSDictionary *current = [SCDaemonScheduler recurringRecordAtDate:date commitment:updated activeBreaks:@{}];
     XCTAssertNotEqualObjects(stale[@"scheduleID"], current[@"scheduleID"]);
     XCTAssertNotEqualObjects(stale[@"approvedEndDate"], current[@"approvedEndDate"]);
@@ -695,7 +695,7 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     NSDate *date = [self dateWithYear:2026 month:7 day:13 hour:9 minute:30];
     NSDictionary *original = [self calendarCommitmentAtDate:date];
     NSDictionary *updated = [SCDaemonScheduler recurringCommitment:original
-        strictifyingSegments:[self splitCalendarSegmentsForCommitment:original] maximumEntries:4096];
+        strictifyingSegments:[self splitCalendarSegmentsForCommitment:original] protectedBundles:nil maximumEntries:4096];
     NSDictionary *first = [SCDaemonScheduler recurringRecordAtDate:date commitment:updated activeBreaks:@{}];
     NSMutableDictionary *state = [self idleStateAtDate:date approvedSchedules:@{}];
     [state addEntriesFromDictionary:@{
@@ -1218,6 +1218,31 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     XCTAssertEqualObjects(restored, appended);
     XCTAssertEqual([SCDaemonScheduler validRecurringCommitmentsFromValue:@{SCSchedulerTestCommitmentID: restored}
         ownerUID:501].count, 1U);
+}
+
+- (void)testAdmitOverlappingBlockBundleAndKeepOriginalOutsideItsHour {
+    NSDate *now = [self dateWithYear:2026 month:7 day:13 hour:10 minute:30];
+    NSMutableDictionary *original = [[self calendarCommitmentAtDate:now] mutableCopy];
+    NSDictionary *morning = [self protectedProfileWithID:SCSchedulerTestBundleID policy:1
+        ranges:@[@{@"start": @540, @"end": @720}]];
+    original[@"protectedBundles"] = @[morning];
+    NSMutableDictionary *hour = [[self protectedProfileWithID:SCSchedulerTestScheduleID3 policy:1
+        ranges:@[@{@"start": @600, @"end": @660}]] mutableCopy];
+    hour[@"entries"] = @[@"added.example"];
+    NSArray *segments = [self splitCalendarSegmentsForCommitment:original];
+    NSArray *profiles = @[morning, hour];
+    NSDictionary *saved = [SCDaemonScheduler recurringCommitment:original
+        strictifyingSegments:segments protectedBundles:profiles maximumEntries:4096];
+    XCTAssertEqualObjects(saved[@"protectedBundles"], profiles);
+    XCTAssertEqualObjects(saved[@"lockEndsAt"], original[@"lockEndsAt"]);
+    XCTAssertEqualObjects([SCDaemonScheduler recurringRecordAtDate:now commitment:saved
+        activeBreaks:@{}][@"blocklist"], segments[1][@"blocklist"]);
+    XCTAssertEqualObjects([SCDaemonScheduler recurringRecordAtDate:[now dateByAddingTimeInterval:1800]
+        commitment:saved activeBreaks:@{}][@"blocklist"], segments[2][@"blocklist"]);
+    XCTAssertNil([SCDaemonScheduler recurringCommitment:original
+        strictifyingSegments:segments protectedBundles:@[morning] maximumEntries:4096]);
+    XCTAssertNil([SCDaemonScheduler recurringCommitment:saved
+        strictifyingSegments:original[@"segments"] protectedBundles:@[morning] maximumEntries:4096]);
 }
 
 - (void)testRootAdmissionIncludesNonBlockingMemberAndRejectsInventedCoverage {
