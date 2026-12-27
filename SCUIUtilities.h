@@ -27,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Block Status
 
++ (void)confirmWebsite:(NSString *)input inWindow:(NSWindow *)window add:(void (^)(NSString *entry))add;
 + (BOOL)canBlockAppWithIdentifier:(NSString *)bundleID inWindow:(NSWindow *)window;
 
 // Returns YES if, according to settings or the hostfile, the

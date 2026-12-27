@@ -412,32 +412,15 @@ typedef NS_ENUM(NSInteger, SCTestBlockState) {
 }
 
 - (void)addWebsiteClicked:(id)sender {
-    NSString* website = [self.websiteField.stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-
-    if (website.length == 0) {
-        return;
-    }
-
-    // Basic validation - remove protocol if present
-    if ([website hasPrefix:@"http://"]) {
-        website = [website substringFromIndex:7];
-    } else if ([website hasPrefix:@"https://"]) {
-        website = [website substringFromIndex:8];
-    }
-
-    // Remove trailing slashes and paths
-    NSRange slashRange = [website rangeOfString:@"/"];
-    if (slashRange.location != NSNotFound) {
-        website = [website substringToIndex:slashRange.location];
-    }
-
-    if (website.length > 0 && ![self.blocklist containsObject:website]) {
-        [self.blocklist addObject:website];
-        [self.blocklistTableView reloadData];
-        [self updateStartButtonState];
-    }
-
-    self.websiteField.stringValue = @"";
+    if (!self.websiteField.stringValue.length) return;
+    [SCUIUtilities confirmWebsite:self.websiteField.stringValue inWindow:self.window add:^(NSString *entry) {
+        if (![self.blocklist containsObject:entry]) {
+            [self.blocklist addObject:entry];
+            [self.blocklistTableView reloadData];
+            [self updateStartButtonState];
+        }
+        self.websiteField.stringValue = @"";
+    }];
 }
 
 - (void)addAppClicked:(id)sender {

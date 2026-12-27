@@ -124,6 +124,5 @@ FOUNDATION_EXPORT SCBlockApplyOperation const SCBlockApplyOperationIntegrity;
 
 - (NSArray*)commonSubdomainsForHostName:(NSString*)hostName;
 + (NSArray*)ipAddressesForDomainName:(NSString*)domainName;
-- (BOOL)domainIsGoogle:(NSString*)domainName;
 
 @end

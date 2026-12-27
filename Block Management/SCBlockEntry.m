@@ -95,6 +95,16 @@
     return [NSString stringWithFormat: @"[Entry: hostname = %@, port = %ld, maskLen = %ld]", self.hostname, (long)self.port, (long)self.maskLen];
 }
 
+- (BOOL)usesSharedGoogleAddresses {
+    static NSPredicate *predicate;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString* googleRegex = @"^([a-z0-9]+\\.)*(google|youtube|picasa|sketchup|blogger|blogspot)\\.([a-z]{1,3})(\\.[a-z]{1,3})?$";
+        predicate = [NSPredicate predicateWithFormat:@"SELF MATCHES %@", googleRegex];
+    });
+    return [predicate evaluateWithObject:self.hostname];
+}
+
 - (BOOL)isAppEntry {
     return self.appBundleID != nil && self.appBundleID.length > 0;
 }

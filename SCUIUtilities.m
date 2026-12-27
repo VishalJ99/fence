@@ -6,10 +6,45 @@
 //
 
 #import "SCUIUtilities.h"
+#import "SCBlockEntry.h"
 #import <SystemConfiguration/SystemConfiguration.h>
 #import <QuartzCore/QuartzCore.h>
 
 @implementation SCUIUtilities
+
++ (void)confirmWebsite:(NSString *)input inWindow:(NSWindow *)window add:(void (^)(NSString *))add {
+    NSString *text = [input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *canonical = [SCMiscUtilities canonicalBlockEntryFromString:text];
+    if (!canonical || [canonical hasPrefix:@"app:"]) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Invalid Website";
+        alert.informativeText = @"Enter a domain, IP address or website URL.";
+        [alert beginSheetModalForWindow:window completionHandler:nil];
+        return;
+    }
+
+    SCBlockEntry *entry = [SCBlockEntry entryFromString:canonical];
+    BOOL unsupportedPort = entry.port && entry.usesSharedGoogleAddresses;
+    NSURLComponents *url = [NSURLComponents componentsWithString:
+        [text containsString:@"://"] ? text : [@"//" stringByAppendingString:text]];
+    BOOL page = (!entry.maskLen && url.path.length > 1) || url.query.length || url.fragment.length;
+    if (!page && !unsupportedPort) {
+        add(canonical);
+        return;
+    }
+
+    NSString *site = unsupportedPort ? entry.hostname : canonical;
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = [NSString stringWithFormat:@"Add all of %@?", site];
+    alert.informativeText = unsupportedPort
+        ? @"Fence can only block this site as a whole. It can’t limit the block to one port."
+        : @"Fence will block every page on this site during blocked hours.";
+    [alert addButtonWithTitle:@"Cancel"];
+    [alert addButtonWithTitle:@"Add Entire Site"];
+    [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
+        if (response == NSAlertSecondButtonReturn) add(site);
+    }];
+}
 
 + (BOOL)canBlockAppWithIdentifier:(NSString *)bundleID inWindow:(NSWindow *)window {
     if (![bundleID isEqualToString:SCFenceAppBundleIdentifier]) return YES;

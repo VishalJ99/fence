@@ -4,7 +4,6 @@
 //
 
 #import "SCBundleEditorController.h"
-#import "SCMiscUtilities.h"
 #import "SCUIUtilities.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -433,20 +432,10 @@
 
     [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode) {
         if (returnCode == NSAlertFirstButtonReturn) {
-            NSString *canonicalEntry = [SCMiscUtilities canonicalBlockEntryFromString:input.stringValue];
-            if (canonicalEntry != nil && ![canonicalEntry hasPrefix:@"app:"]) {
-                [self.workingBundle addEntry:canonicalEntry];
+            [SCUIUtilities confirmWebsite:input.stringValue inWindow:self.window add:^(NSString *entry) {
+                [self.workingBundle addEntry:entry];
                 [self.entriesTableView reloadData];
-            } else {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    NSAlert *validationAlert = [[NSAlert alloc] init];
-                    validationAlert.messageText = @"Invalid Website";
-                    validationAlert.informativeText = @"Enter a valid domain, IP address, or HTTP/HTTPS URL. Fence blocks the whole host, so paths and query text are ignored.";
-                    validationAlert.alertStyle = NSAlertStyleWarning;
-                    [validationAlert addButtonWithTitle:@"OK"];
-                    [validationAlert beginSheetModalForWindow:self.window completionHandler:nil];
-                });
-            }
+            }];
         }
     }];
 }

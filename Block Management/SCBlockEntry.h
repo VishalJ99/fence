@@ -21,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)entryWithAppBundleID:(NSString*)bundleID;
 + (nullable instancetype)entryFromString:(NSString*)domainString;
 
+/// These hosts are blocked by name because their IP addresses serve other sites.
+- (BOOL)usesSharedGoogleAddresses;
 - (BOOL)isEqualToEntry:(SCBlockEntry*)otherEntry;
 - (BOOL)isAppEntry;  // Returns YES if this is an app block entry
 

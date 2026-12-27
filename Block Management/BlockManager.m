@@ -475,7 +475,7 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
 		physicalRuleAdded = YES;
 	} else if(!isIP) { // domain name
         // Google requires special handling
-        if ([self domainIsGoogle: entry.hostname]) {
+        if (entry.usesSharedGoogleAddresses) {
             if (isAllowlist) {
                 // just add the whole Google IP range, it's way too error-prone to do an allowlist block of Google any other way
                 // last updated: 9/23/21 from https://www.gstatic.com/ipranges/goog.json
@@ -825,24 +825,6 @@ static BOOL SCOptionalApplyStatusSucceeded(NSNumber* value) {
     CFRelease(cfHost);
 
 	return stringAddresses;
-}
-
-+ (NSPredicate*)googleTesterPredicate {
-    static NSPredicate* pred = nil;
-    
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSString* googleRegex = @"^([a-z0-9]+\\.)*(google|youtube|picasa|sketchup|blogger|blogspot)\\.([a-z]{1,3})(\\.[a-z]{1,3})?$";
-        pred = [NSPredicate
-                 predicateWithFormat: @"SELF MATCHES %@",
-                 googleRegex
-                 ];
-    });
-    
-    return pred;
-}
-- (BOOL)domainIsGoogle:(NSString*)domainName {
-	return [[BlockManager googleTesterPredicate] evaluateWithObject: domainName];
 }
 
 - (NSArray<SCBlockEntry*>*)relatedBlockEntriesForEntry:(SCBlockEntry*)entry {
