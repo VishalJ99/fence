@@ -1135,9 +1135,13 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     if (!self.scheduleEditSaving) [self clearScheduleEditState];
 }
 
+- (BOOL)saveInProgress {
+    return self.scheduleEditSaving || self.commitInFlight || SCScheduleManager.sharedManager.pendingBundleSaves > 0;
+}
+
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     // Keep the save result attached to its editor while the helper replies.
-    if (self.scheduleEditSaving) {
+    if (self.saveInProgress) {
         NSBeep();
         return NO;
     }
@@ -1154,12 +1158,16 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         id editor = parent.windowController;
         if ([editor conformsToProtocol:@protocol(SCEditorDraft)] && [editor hasUnsavedChanges]) editorChanged = YES;
     }
-    if (!editorChanged && (self.scheduleEditSaving || ![self hasUnsavedWindowChanges])) return NO;
+    BOOL saving = self.saveInProgress;
+    if (!saving && !editorChanged && ![self hasUnsavedWindowChanges]) return NO;
     NSAlert *alert = [NSAlert new];
-    alert.messageText = editorChanged ? @"Discard all unsaved changes?" : @"Discard your schedule changes?";
-    alert.informativeText = @"Your changes haven’t been saved. Keep editing to review or save them.";
-    [alert addButtonWithTitle:@"Keep Editing"];
-    [alert addButtonWithTitle:@"Discard Changes"];
+    alert.messageText = saving ? @"Quit before saving finishes?" :
+        (editorChanged ? @"Discard all unsaved changes?" : @"Discard your schedule changes?");
+    alert.informativeText = saving
+        ? @"Unsaved edits may be lost. Changes already received by the helper can still take effect."
+        : @"Your changes haven’t been saved. Keep editing to review or save them.";
+    [alert addButtonWithTitle:saving ? @"Keep Saving" : @"Keep Editing"];
+    [alert addButtonWithTitle:saving ? @"Quit Anyway" : @"Discard Changes"];
     [alert beginSheetModalForWindow:parent completionHandler:^(NSModalResponse response) {
         completion(response == NSAlertSecondButtonReturn);
     }];

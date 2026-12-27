@@ -603,9 +603,11 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
     NSArray<NSString *> *addedEntries = additions.array;
     NSString *bundleID = oldBundle.bundleID;
+    _pendingBundleSaves++;
     [self appendRecurringEntries:addedEntries toBundleID:bundleID commitment:commitment
                            reply:^(NSDictionary<NSString *,id> *result, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
+            self->_pendingBundleSaves--;
             BOOL rootStored = [result[@"store_persisted"] boolValue] &&
                 [result[@"post_write_match"] boolValue];
             BOOL rootVerified = rootStored && error == nil &&

@@ -34,6 +34,9 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 
 #pragma mark - Bundles
 
+/// Protected bundle additions awaiting the helper, including its compatibility check.
+@property (nonatomic, readonly) NSUInteger pendingBundleSaves;
+
 /// All configured bundles
 @property (nonatomic, readonly) NSArray<SCBlockBundle *> *bundles;
 
