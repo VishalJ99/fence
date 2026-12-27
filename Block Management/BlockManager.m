@@ -35,6 +35,17 @@ SCBlockApplyOperation const SCBlockApplyOperationFresh = @"fresh";
 SCBlockApplyOperation const SCBlockApplyOperationStrictify = @"strictify";
 SCBlockApplyOperation const SCBlockApplyOperationIntegrity = @"integrity_reapply";
 
+static BOOL SCLocalNetworkAddress(NSString *address) {
+    struct in_addr v4;
+    if (inet_pton(AF_INET, address.UTF8String, &v4) == 1) {
+        uint32_t ip = ntohl(v4.s_addr);
+        return IN_PRIVATE(ip) || IN_LINKLOCAL(ip) || IN_LOOPBACK(ip);
+    }
+    struct in6_addr v6;
+    return inet_pton(AF_INET6, address.UTF8String, &v6) == 1 &&
+        (IN6_IS_ADDR_LINKLOCAL(&v6) || IN6_IS_ADDR_LOOPBACK(&v6) || (v6.s6_addr[0] & 0xfe) == 0xfc);
+}
+
 static NSString* SCApplyStatusForNumber(NSNumber* value) {
     if (value == nil) return @"not_attempted";
     return value.boolValue ? @"succeeded" : @"failed";
@@ -394,7 +405,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
     BOOL anchorWritten = [pf finishAppending];
     self.lastApplyResult.pfAnchorWriteSucceeded = @(anchorWritten);
     self.lastApplyResult.pfCommand = @"refresh";
-    int pfExitCode = [pf refreshPFRules];
+    int pfExitCode = [pf refreshPFRulesClearingStates:self.lastApplyResult.siteEntryCount > 0];
     self.lastApplyResult.pfExitCode = @(pfExitCode);
     self.lastApplyResult.pfVerificationSucceeded = @(pf.lastVerificationSucceeded);
     [self recordPacketFilterErrorIfNeeded];
@@ -428,7 +439,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 	}
 
 	self.lastApplyResult.pfCommand = @"load";
-	int pfExitCode = [pf startBlock];
+	int pfExitCode = [pf startBlockClearingStates:isAllowlist || self.lastApplyResult.siteEntryCount > 0];
     self.lastApplyResult.pfAnchorWriteSucceeded = @(pf.lastConfigurationWriteSucceeded);
     self.lastApplyResult.pfMainConfigurationWriteSucceeded = @(pf.lastMainConfigurationWriteSucceeded);
     self.lastApplyResult.pfExitCode = @(pfExitCode);
@@ -511,7 +522,8 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 
             for(NSUInteger i = 0; i < [addresses count]; i++) {
                 NSString* ip = addresses[i];
-
+                // Keep the hostname rule without blocking unrelated services on a LAN device.
+                if (allowLocal && !isAllowlist && !entry.port && SCLocalNetworkAddress(ip)) continue;
                 [pf addRuleWithIP: ip port: entry.port maskLen: entry.maskLen];
                 physicalRuleAdded = YES;
             }
@@ -554,7 +566,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
         for (NSString *address in addresses) [filter addRuleWithIP:address port:entry.port maskLen:0];
         [resolved addObject:entry];
     }
-    if (resolved.count && [filter finishAppending] && [filter refreshPFRules] == 0 && filter.lastVerificationSucceeded) {
+    if (resolved.count && [filter finishAppending] && [filter refreshPFRulesClearingStates:YES] == 0 && filter.lastVerificationSucceeded) {
         [unresolvedPortRules minusSet:resolved];
     }
 }

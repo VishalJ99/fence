@@ -41,13 +41,13 @@ typedef NS_ERROR_ENUM(SCPacketFilterErrorDomain, SCPacketFilterError) {
 - (void)addAllowlistFooter:(NSMutableString*)configText;
 - (void)addRuleWithIP:(NSString*)ip port:(NSInteger)port maskLen:(NSInteger)maskLen;
 - (BOOL)writeConfiguration;
-- (int)startBlock;
+- (int)startBlockClearingStates:(BOOL)clearStates;
 - (int)stopBlock:(BOOL)force;
 - (BOOL)addSelfControlConfig;
 - (BOOL)containsSelfControlBlock;
 - (BOOL)verifyStartedConfiguration;
 - (BOOL)enterAppendMode;
 - (BOOL)finishAppending;
-- (int)refreshPFRules;
+- (int)refreshPFRulesClearingStates:(BOOL)clearStates;
 
 @end

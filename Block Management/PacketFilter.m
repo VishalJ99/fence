@@ -304,7 +304,7 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
     return !expectsLoadedRules || [PacketFilter blockFoundInPF];
 }
 
-- (int)startBlock {
+- (int)startBlockClearingStates:(BOOL)clearStates {
     self.lastApplyError = nil;
     self.lastAnchorOpenSucceeded = NO;
     self.lastConfigurationWriteSucceeded = NO;
@@ -328,7 +328,8 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
         return -1;
     }
 
-	NSArray* args = [@"-E -f /etc/pf.conf -F states" componentsSeparatedByString: @" "];
+    NSArray *args = @[@"-E", @"-f", kPFConfPath];
+    if (clearStates) args = [args arrayByAddingObjectsFromArray:@[@"-F", @"states"]];
 
 	NSTask* task = [[NSTask alloc] init];
 	[task setLaunchPath: kPfctlExecutablePath];
@@ -374,8 +375,9 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
 
 	return (int)self.lastCommandExitCode;
 }
-- (int)refreshPFRules {
-    NSArray* args = [@"-f /etc/pf.conf -F states" componentsSeparatedByString: @" "];
+- (int)refreshPFRulesClearingStates:(BOOL)clearStates {
+    NSArray *args = @[@"-f", kPFConfPath];
+    if (clearStates) args = [args arrayByAddingObjectsFromArray:@[@"-F", @"states"]];
 
     NSTask* task = [[NSTask alloc] init];
     [task setLaunchPath: kPfctlExecutablePath];
