@@ -43,23 +43,29 @@
     }
 
     SCBlockEntry *entry = [SCBlockEntry entryFromString:canonical];
+    BOOL allHosts = [entry.hostname isEqualToString:@"*"];
     BOOL unsupportedPort = entry.port && entry.usesSharedGoogleAddresses;
     NSURLComponents *url = [NSURLComponents componentsWithString:
         [text containsString:@"://"] ? text : [@"//" stringByAppendingString:text]];
     BOOL page = (!entry.maskLen && url.path.length > 1) || url.query.length || url.fragment.length;
-    if (!page && !unsupportedPort) {
+    if (!page && !unsupportedPort && !allHosts) {
         add(canonical);
         return;
     }
 
     NSString *site = unsupportedPort ? entry.hostname : canonical;
     NSAlert *alert = [NSAlert new];
-    alert.messageText = [NSString stringWithFormat:@"Add all of %@?", site];
-    alert.informativeText = unsupportedPort
-        ? @"Fence can only block this site as a whole. It can’t limit the block to one port."
-        : @"Fence will block every page on this site during blocked hours.";
+    if (allHosts) {
+        alert.messageText = [NSString stringWithFormat:@"Block port %ld across this Mac?", (long)entry.port];
+        alert.informativeText = @"This affects every app and website using that port in all Mac accounts. To block one site, cancel and enter its name.";
+    } else {
+        alert.messageText = [NSString stringWithFormat:@"Add all of %@?", site];
+        alert.informativeText = unsupportedPort
+            ? @"Fence can only block this site as a whole. It can’t limit the block to one port."
+            : @"Fence will block every page on this site during blocked hours.";
+    }
     [alert addButtonWithTitle:@"Cancel"];
-    [alert addButtonWithTitle:@"Add Entire Site"];
+    [alert addButtonWithTitle:allHosts ? @"Block This Port" : @"Add Entire Site"];
     [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
         if (response == NSAlertSecondButtonReturn) add(site);
     }];
