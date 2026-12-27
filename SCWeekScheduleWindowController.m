@@ -1054,31 +1054,45 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     }
     if (!self.hasScheduleEditChanges) return;
     NSMutableArray<NSString *> *warnings = [NSMutableArray array];
+    BOOL joining = NO;
+    BOOL onBreak = manager.hasActiveTimedBreak && !manager.protectedHoursActiveNow;
+    NSCalendar *calendar = NSCalendar.currentCalendar;
+    calendar.timeZone = self.calendarGridView.displayTimeZone ?: NSTimeZone.localTimeZone;
+    NSDate *now = NSDate.date;
     for (SCBlockBundle *bundle in manager.bundles) {
-        if (!bundle.enabled || !bundle.entries.count || [manager isBundleProtected:bundle.bundleID]) continue;
+        if (!bundle.enabled || !bundle.entries.count) continue;
         SCWeeklySchedule *draft = self.scheduleEditDraft[bundle.bundleID];
-        if (bundle.policy == SCBundlePolicyAllow) {
+        BOOL isNew = ![manager isBundleProtected:bundle.bundleID];
+        BOOL allow = bundle.policy == SCBundlePolicyAllow;
+        BOOL blocksNow = [draft isAllowedAtDate:now calendar:calendar] != allow;
+        if (isNew && allow) {
+            joining = YES;
             [warnings addObject:[NSString stringWithFormat:@"%@ will be blocked %@.", bundle.name,
                 draft.hasAnyWindows ? @"outside its Allow windows" : @"all week because it has no Allow windows"]];
-        } else if (draft.hasAnyWindows &&
+        } else if (isNew && draft.hasAnyWindows &&
                    [draft.toDictionary isEqual:self.scheduleEditBaseline[bundle.bundleID].toDictionary]) {
-            // Populating a previously empty bundle can activate it on an unrelated Save.
+            joining = YES;
             [warnings addObject:[NSString stringWithFormat:
-                @"%@ will start blocking during its existing windows. This may close apps immediately.", bundle.name]];
+                @"%@ will start blocking during its existing windows.", bundle.name]];
+        }
+        if (!onBreak && blocksNow && bundle.appEntryCount && [manager wouldBundleBeAllowed:bundle.bundleID]) {
+            joining |= isNew;
+            [warnings addObject:[NSString stringWithFormat:
+                @"Saving can force-quit apps in %@ now. Save open work first.", bundle.name]];
         }
     }
     if (warnings.count) {
         NSAlert *alert = [NSAlert new];
         alert.alertStyle = NSAlertStyleWarning;
-        alert.messageText = @"Add these bundles to this session?";
-        alert.informativeText = [NSString stringWithFormat:
-            @"%@\n\nThe commitment deadline stays the same. You can add items, but you can’t remove them, delete these bundles or change their settings.",
-            [warnings componentsJoinedByString:@"\n"]];
+        alert.messageText = joining ? @"Add these bundles to this session?" : @"Start blocking apps now?";
+        alert.informativeText = [warnings componentsJoinedByString:@"\n"];
+        if (joining) alert.informativeText = [alert.informativeText stringByAppendingString:
+            @"\n\nThe deadline stays the same. You can add items, but can’t remove them, delete these bundles or change their settings."];
         NSTextField *review = [NSTextField wrappingLabelWithString:@"Review these restrictions before saving."];
         review.textColor = [NSColor.systemRedColor colorWithAlphaComponent:0.92];
         review.frame = NSMakeRect(0, 0, 360, 28);
         alert.accessoryView = review;
-        [alert addButtonWithTitle:@"Save and Join"];
+        [alert addButtonWithTitle:joining ? @"Save and Join" : @"Save and Block"];
         [alert addButtonWithTitle:@"Cancel"];
         [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
             if (response == NSAlertFirstButtonReturn) [self saveScheduleEdit];
@@ -1339,10 +1353,12 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             [self reloadData];
             [self.window makeKeyAndOrderFront:nil];
             [NSApp activateIgnoringOtherApps:YES];
-            if (extended) return;
+            if (extended && !error) return;
             NSAlert *failureAlert = [[NSAlert alloc] init];
-            failureAlert.messageText = @"Commitment Was Not Extended";
-            failureAlert.informativeText = error.localizedDescription ?: @"Fence could not extend the commitment.";
+            failureAlert.messageText = extended ? @"Commitment extended, blocking not confirmed" : @"Commitment Was Not Extended";
+            failureAlert.informativeText = extended
+                ? @"The new deadline is saved. Fence couldn’t verify the current block and will check again automatically."
+                : (error.localizedDescription ?: @"Fence could not extend the commitment.");
             failureAlert.alertStyle = NSAlertStyleCritical;
             [failureAlert beginSheetModalForWindow:self.window completionHandler:nil];
         }];

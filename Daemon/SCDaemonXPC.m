@@ -2031,12 +2031,15 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
         reply([result copy], resultError);
         return;
     }
-    result[@"outcome"] = @"verified";
     result[@"store_persisted"] = @YES;
     result[@"post_write_match"] = @(postWriteMatch);
     result[@"lock_ends_at"] = newLockEndsAt;
-    [[SCDaemon sharedDaemon] scheduleStateDidChangeWithTrigger:@"mutation" completion:^(__unused NSDictionary *schedulerResult) {
-        reply([result copy], nil);
+    [[SCDaemon sharedDaemon] scheduleStateDidChangeWithTrigger:@"mutation" completion:^(NSDictionary *schedulerResult) {
+        BOOL verified = [schedulerResult[@"status"] isEqual:@"verified"];
+        result[@"outcome"] = verified ? @"verified" : @"stored";
+        result[@"reconcile_succeeded"] = @(verified);
+        reply([result copy], verified ? nil : [SCErr errorWithCode:500
+            subDescription:@"Commitment extended but blocking did not verify"]);
     }];
 }
 
