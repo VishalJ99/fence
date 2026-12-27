@@ -1380,22 +1380,14 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Start Recurring Commitment?";
 
-    // Allow bundles without windows are blocked all week.
     NSMutableArray<NSString *> *bundlesWithNoAllowBlocks = [NSMutableArray array];
+    BOOL includesApps = NO;
     for (SCBlockBundle *bundle in manager.bundles) {
-        if (!bundle.enabled || bundle.policy == SCBundlePolicyBlock) continue;
+        if (!bundle.enabled || !bundle.entries.count) continue;
         SCWeeklySchedule *schedule = [manager recurringScheduleForBundleID:bundle.bundleID];
-        // No schedule OR schedule with no allowed windows = blocked all week
-        BOOL hasAnyAllowWindows = NO;
-        if (schedule) {
-            for (NSString *dayKey in schedule.daySchedules) {
-                if ([schedule.daySchedules[dayKey] count] > 0) {
-                    hasAnyAllowWindows = YES;
-                    break;
-                }
-            }
-        }
-        if (!hasAnyAllowWindows) {
+        if (bundle.policy == SCBundlePolicyBlock && !schedule.hasAnyWindows) continue;
+        if (bundle.appEntryCount) includesApps = YES;
+        if (bundle.policy == SCBundlePolicyAllow && !schedule.hasAnyWindows) {
             [bundlesWithNoAllowBlocks addObject:bundle.name];
         }
     }
@@ -1417,6 +1409,10 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     alert.informativeText = [NSString stringWithFormat:
         @"Your seven-day schedule repeats until you explicitly end the commitment. During the commitment, only changes that increase blocking are allowed. You can end it after the selected period, outside Protected Hours. %@",
         timezoneSummary];
+    if (includesApps) {
+        alert.informativeText = [alert.informativeText stringByAppendingString:
+            @"\n\nFence can force-quit blocked apps in every signed-in account on this Mac. Save open work first."];
+    }
 
     CGFloat accessoryHeight = bundlesWithNoAllowBlocks.count > 0 ? 78 : 30;
     NSView *accessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 360, accessoryHeight)];

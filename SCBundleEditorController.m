@@ -391,7 +391,9 @@
     panel.allowsMultipleSelection = YES;
     panel.directoryURL = [NSURL fileURLWithPath:@"/Applications"];
     panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"com.apple.application-bundle"]];
-    panel.message = @"Select apps for this bundle:";
+    panel.message = self.isCommitted
+        ? @"Saving can immediately force-quit these apps in every signed-in account on this Mac. Save open work first."
+        : @"Choose apps to block. Fence can force-quit them in every signed-in account on this Mac.";
 
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result == NSModalResponseOK) {
