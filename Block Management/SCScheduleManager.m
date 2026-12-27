@@ -3195,6 +3195,15 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
 #pragma mark - Status Display
 
+// BlockManager adds the www/non-www counterpart, preserving the original port.
+static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommonSubdomains) {
+    NSMutableSet *items = [NSMutableSet set];
+    for (NSString *entry in bundle.entries) {
+        [items addObject:includeCommonSubdomains && [entry hasPrefix:@"www."] ? [entry substringFromIndex:4] : entry];
+    }
+    return items;
+}
+
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor **)color {
     if (self.hasRecurringCommitment && ![self isBundleProtected:bundle.bundleID]) {
         *color = NSColor.secondaryLabelColor;
@@ -3203,16 +3212,20 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
 
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
-    NSSet *items = [NSSet setWithArray:bundle.entries];
+    NSString *commitmentID = self.recurringCommitmentDictionary[@"commitmentID"];
+    NSDictionary *approved = [[SCSettings sharedSettings] valueForKey:@"ApprovedRecurringScheduleCommitments"];
+    BOOL expand = commitmentID && [approved[commitmentID][@"blockSettings"][@"EvaluateCommonSubdomains"] boolValue];
+    NSSet *items = SCStatusItems(bundle, expand);
     NSMutableSet *blocked = [NSMutableSet set];
     NSString *source = nil;
     BOOL shared = NO;
     for (SCBlockBundle *other in self.recurringEnforcedBundles) {
-        if (!other.enabled || [other.bundleID isEqual:bundle.bundleID] ||
-            ![items intersectsSet:[NSSet setWithArray:other.entries]]) continue;
+        if (!other.enabled || [other.bundleID isEqual:bundle.bundleID]) continue;
+        NSSet *otherItems = SCStatusItems(other, expand);
+        if (![items intersectsSet:otherItems]) continue;
         shared = YES;
         if ([self wouldBundleBeAllowed:other.bundleID]) continue;
-        [blocked addObjectsFromArray:other.entries];
+        [blocked unionSet:otherItems];
         source = source ? @"other bundles" : other.name;
     }
     if (allowed && source) {
