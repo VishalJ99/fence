@@ -1313,6 +1313,19 @@ static BOOL SCFileExistsAtPath(NSString *path) {
     }
 }
 
+- (BOOL)validateMenuItem:(NSMenuItem*)menuItem {
+    if (menuItem.action == @selector(showDomainList:)) {
+        return SCScheduleManager.sharedManager.isCommitted ||
+            ([SCBlockUtilities modernBlockIsRunning] && [[SCSettings sharedSettings] boolForKey:@"IsTestBlock"]);
+    }
+#ifdef DEBUG
+    if (menuItem.action == @selector(toggleDebugBlocking:)) {
+        menuItem.state = [SCDebugUtilities isDebugBlockingDisabled] ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+#endif
+    return YES;
+}
+
 - (IBAction)showDomainList:(id)sender {
     [SCSentry addBreadcrumb: @"Showing domain list" category:@"app"];
 
@@ -2016,17 +2029,6 @@ static BOOL SCFileExistsAtPath(NSString *path) {
         [doneAlert addButtonWithTitle:@"OK"];
         [doneAlert runModal];
     }
-}
-
-- (BOOL)validateMenuItem:(NSMenuItem*)menuItem {
-    if (menuItem.action == @selector(toggleDebugBlocking:)) {
-        // Update checkmark state
-        menuItem.state = [SCDebugUtilities isDebugBlockingDisabled]
-                         ? NSControlStateValueOn
-                         : NSControlStateValueOff;
-        return YES;
-    }
-    return YES;
 }
 
 - (IBAction)triggerSafetyCheck:(id)sender {
