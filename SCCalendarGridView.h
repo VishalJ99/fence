@@ -38,6 +38,7 @@ didRequestEditBundle:(SCBlockBundle *)bundle
 /// Active editing attempted creation, panning, paste, or another restricted
 /// action. Resize-edge clamping stays silent; this is for explicit actions.
 - (void)calendarGridDidAttemptRestrictedEdit:(SCCalendarGridView *)grid;
+- (void)showCalendarWarningWithMessage:(NSString *)message;
 
 @end
 

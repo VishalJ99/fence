@@ -971,7 +971,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 @property (nonatomic, strong) NSMutableArray<NSTextField *> *dayLabels;
 
 // Copy/paste state
-@property (nonatomic, strong, nullable) SCTimeRange *copiedBlock;
+@property (nonatomic, copy, nullable) NSArray<SCTimeRange *> *copiedBlocks;
 @property (nonatomic, copy, nullable) NSString *copiedBundleID;
 @property (nonatomic, assign) SCDayOfWeek lastClickedDay;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableDictionary<NSNumber *, NSArray<NSNumber *> *> *> *activeEditWindowOrigins;
@@ -1353,7 +1353,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     for (NSString *bundleID in activeEditBaselineSchedules) snapshot[bundleID] = [activeEditBaselineSchedules[bundleID] copy];
     [self clearAllSelections];
     _activeEditBaselineSchedules = [snapshot copy];
-    self.copiedBlock = nil;
+    self.copiedBlocks = nil;
     self.copiedBundleID = nil;
     [self.undoManager removeAllActions];
     [self rebuildActiveEditWindowOrigins];
@@ -1752,62 +1752,42 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
         return self.activeEditBaselineSchedules == nil;
     }
 
-    // Cmd+C = Copy selected block
+    // Paste has one destination day. Never leave an old copy queued after a failed copy.
     if (cmdPressed && !shiftPressed && [chars isEqualToString:@"c"]) {
-        if (self.selectedWindows.count == 1) {
-            NSDictionary *key = self.selectedWindows.anyObject;
-            self.copiedBlock = [[self rangeForSelection:key schedules:self.schedules] copy];
-            self.copiedBundleID = key[@"bundle"];
-            return YES;
+        self.copiedBlocks = nil;
+        NSDictionary *first = self.selectedWindows.anyObject;
+        if (!first) return NO;
+        NSMutableArray *ranges = [NSMutableArray array];
+        for (NSDictionary *key in self.selectedWindows) {
+            if (![key[@"day"] isEqual:first[@"day"]]) {
+                if ([self.delegate respondsToSelector:@selector(showCalendarWarningWithMessage:)]) {
+                    [self.delegate showCalendarWarningWithMessage:@"Select windows from one day to copy."];
+                }
+                return YES;
+            }
+            SCTimeRange *range = [self rangeForSelection:key schedules:self.schedules];
+            if (!range) return NO;
+            [ranges addObject:[range copy]];
         }
+        self.copiedBlocks = ranges;
+        self.copiedBundleID = first[@"bundle"];
+        return YES;
     }
 
-    // Cmd+V = Paste block
-    if (cmdPressed && !shiftPressed && [chars isEqualToString:@"v"]) {
-        if (self.copiedBlock) {
-            // Determine target bundle: focused bundle OR copied bundle (for non-focus paste)
-            NSString *targetBundleID = self.focusedBundleID ?: self.copiedBundleID;
-            if (!targetBundleID) return NO;
-
-            // Paste to target day column
-            for (SCCalendarDayColumn *column in self.dayColumns) {
-                if (column.day == self.lastClickedDay) {
-                    SCWeeklySchedule *schedule = [self.schedules[targetBundleID] copy];
-                    if (!schedule) {
-                        schedule = [SCWeeklySchedule emptyScheduleForBundleID:targetBundleID];
-                    }
-
-                    NSMutableArray *windows = [[schedule allowedWindowsForDay:column.day] mutableCopy];
-                    if (!windows) windows = [NSMutableArray array];
-
-                    // Check for duplicate time range (prevents multi-paste & same-day duplicates)
-                    BOOL isDuplicate = NO;
-                    for (SCTimeRange *existing in windows) {
-                        if ([existing.startTime isEqualToString:self.copiedBlock.startTime] &&
-                            [existing.endTime isEqualToString:self.copiedBlock.endTime]) {
-                            isDuplicate = YES;
-                            break;
-                        }
-                    }
-                    if (isDuplicate) return NO;  // Silent block
-
-                    // Add and sort by start time
-                    [windows addObject:[self.copiedBlock copy]];
-                    [windows sortUsingComparator:^NSComparisonResult(SCTimeRange *a, SCTimeRange *b) {
-                        return [@([a startMinutes]) compare:@([b startMinutes])];
-                    }];
-
-                    // Merge overlapping ranges (same behavior as drag-end)
-                    windows = [[column mergeOverlappingRanges:windows] mutableCopy];
-
-                    [schedule setAllowedWindows:windows forDay:column.day];
-
-                    if (column.onScheduleUpdated) {
-                        column.onScheduleUpdated(targetBundleID, schedule);
-                    }
-                    return YES;
-                }
+    if (cmdPressed && !shiftPressed && [chars isEqualToString:@"v"] && self.copiedBlocks.count) {
+        NSString *bundleID = self.focusedBundleID ?: self.copiedBundleID;
+        if (![self bundleForID:bundleID]) return NO;
+        for (SCCalendarDayColumn *column in self.dayColumns) {
+            if (column.day != self.lastClickedDay) continue;
+            SCWeeklySchedule *schedule = [self.schedules[bundleID] copy] ?:
+                [SCWeeklySchedule emptyScheduleForBundleID:bundleID];
+            NSArray *existing = [schedule allowedWindowsForDay:column.day];
+            NSArray *merged = [column mergeOverlappingRanges:[existing arrayByAddingObjectsFromArray:self.copiedBlocks]];
+            if (![merged isEqualToArray:existing]) {
+                [schedule setAllowedWindows:merged forDay:column.day];
+                [self handleScheduleUpdate:schedule forBundleID:bundleID];
             }
+            return YES;
         }
     }
 
