@@ -448,10 +448,11 @@
 }
 
 - (NSDate *)dateForMinuteOfDay:(NSInteger)minute {
-    NSCalendar *calendar = [NSCalendar currentCalendar];
-    NSDate *startOfDay = [calendar startOfDayForDate:[NSDate date]];
-    return [calendar dateByAddingUnit:NSCalendarUnitMinute value:minute
-                               toDate:startOfDay options:0] ?: startOfDay;
+    // The picker represents a wall time, independent of today's clock change.
+    NSDateComponents *time = [NSDateComponents new];
+    time.hour = minute / 60;
+    time.minute = minute % 60;
+    return [NSCalendar.currentCalendar dateFromComponents:time];
 }
 
 - (void)presentProtectedHoursError:(NSError *)error updatePersisted:(BOOL)updated {

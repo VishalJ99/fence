@@ -3638,8 +3638,9 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     NSInteger resolved = SCResolveBreakCreditAllowanceUpdate(
         allowance, self.breakCreditsPerDay, canStrictify);
     if (resolved == self.breakCreditsPerDay) return;
+    NSInteger spent = self.breakCreditsPerDay - self.breakCreditsRemainingToday;
     [defaults setInteger:resolved forKey:kBreakCreditsPerDayKey];
-    NSInteger remaining = MIN(self.breakCreditsRemainingToday, resolved);
+    NSInteger remaining = MAX(0, resolved - spent);
     [defaults setInteger:remaining forKey:kBreakCreditsRemainingKey];
     [defaults synchronize];
     [self postChangeNotification];
