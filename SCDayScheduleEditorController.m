@@ -138,7 +138,26 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     return [[NSArray alloc] initWithArray:self.allowedWindows copyItems:YES];
 }
 
+- (void)clearDragState {
+    self.hasPendingEmptyAreaClick = NO;
+    self.isDragging = NO;
+    self.draggingWindowIndex = -1;
+    self.draggingStartEdge = NO;
+    self.draggingEndEdge = NO;
+    self.draggingWholeBlock = NO;
+    self.isCreatingNewBlock = NO;
+    self.windowsBeforeDrag = nil;
+}
+
+// A keyboard edit can replace the array before mouse-up. Undo should
+// remember the old times, not a half-finished drag.
+- (void)cancelDragForEdit {
+    if (self.windowsBeforeDrag) self.allowedWindows = [self.windowsBeforeDrag mutableCopy];
+    [self clearDragState];
+}
+
 - (void)restoreWindows:(NSArray<SCTimeRange *> *)windows {
+    [self cancelDragForEdit];
     [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
     self.allowedWindows = [windows mutableCopy];
     self.selectedBlockIndex = -1;
@@ -155,6 +174,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 }
 
 - (void)removeBlockAtIndexWithUndo:(NSUInteger)index {
+    [self cancelDragForEdit];
     if (index >= self.allowedWindows.count) return;
     [[self.undoManager prepareWithInvocationTarget:self] restoreWindows:self.windowSnapshot];
     [self.undoManager setActionName:@"Delete Block"];
@@ -567,19 +587,9 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 }
 
 - (void)mouseUp:(NSEvent *)event {
-    // Reset pending empty area click state
-    self.hasPendingEmptyAreaClick = NO;
-
     NSArray *previous = self.windowsBeforeDrag;
     BOOL wasCreatingNew = self.isCreatingNewBlock;
-
-    self.isDragging = NO;
-    self.draggingWindowIndex = -1;
-    self.draggingStartEdge = NO;
-    self.draggingEndEdge = NO;
-    self.draggingWholeBlock = NO;
-    self.isCreatingNewBlock = NO;
-    self.windowsBeforeDrag = nil;
+    [self clearDragState];
     if (!previous || [previous isEqualToArray:self.allowedWindows]) return;
 
     // Clean up any zero-duration windows
