@@ -25,3 +25,4 @@
 - [`CalendarReplay.zip` at b48a2af](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-b93d0e63) — initial PER-971 Release replay in Linear with source, `reproduction.txt`, `steps.txt` and `results.txt`. SHA-256 `ca37681d6e61d2b7b41db3ae214af2e52d5a133e5107a666bf907cc6501e6f61`.
 - [`ZoneCheckSources.zip`](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-10d10415) — PER-971 standalone diagnostic source, `reproduction.txt` and redacted observations. The app excludes the experiment and its offline map.
 - `decisions/agent/pending/PER-971-break-credit-midnight.md` — daily allowance on a westbound trip or repeated midnight.
+- `/etc/hosts.fence-backup` — temporary helper recovery copy approved in PER-971. Each supported VPN hosts file uses the same suffix. Generic `.bak` files do not belong to Fence.

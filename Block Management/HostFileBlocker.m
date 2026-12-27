@@ -22,6 +22,8 @@
 
 #import "HostFileBlocker.h"
 #import "SCDebugUtilities.h"
+#include <stdio.h>
+#include <unistd.h>
 
 NSString* const kHostFileBlockerPath = @"/etc/hosts";
 NSString* const kHostFileBlockerSelfControlHeader = @"# BEGIN SELFCONTROL BLOCK";
@@ -150,7 +152,7 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 }
 
 - (NSString*)backupHostFilePath {
-    return [hostFilePath stringByAppendingPathExtension: @"bak"];
+    return [hostFilePath stringByAppendingPathExtension:@"fence-backup"];
 }
 
 - (BOOL)createBackupHostsFile {
@@ -160,12 +162,6 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 - (BOOL)createBackupHostsFileWithError:(NSError**)error {
     NSString* backupPath = [self backupHostFilePath];
     NSError* fileError = nil;
-
-    if ([fileMan fileExistsAtPath:backupPath] &&
-        ![fileMan removeItemAtPath:backupPath error:&fileError]) {
-        if (error) *error = fileError;
-        return NO;
-    }
 
 	if (![fileMan fileExistsAtPath: hostFilePath]) {
 		if (![kDefaultHostsFileContents writeToFile:hostFilePath
@@ -186,27 +182,30 @@ NSString* const kDefaultHostsFileContents = @"##\n"
 		return NO;
 	}
 
-	BOOL copied = [fileMan copyItemAtPath:hostFilePath toPath:backupPath error:&fileError];
-    if (error) *error = fileError;
-    return copied;
+    // The backup is a sibling of the live file. Never recursively remove a collision.
+    if ([fileMan fileExistsAtPath:backupPath] && ![self deleteBackupHostsFile]) {
+        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteFileExistsError userInfo:nil];
+        return NO;
+    }
+    return [fileMan copyItemAtPath:hostFilePath toPath:backupPath error:error];
 }
 
 - (BOOL)deleteBackupHostsFile {
-	if(![fileMan isDeletableFileAtPath: [self backupHostFilePath]])
-		return NO;
-
-	return [fileMan removeItemAtPath: [self backupHostFilePath] error: nil];
+    NSString* path = [self backupHostFilePath];
+    return [[[fileMan attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular] &&
+        unlink(path.fileSystemRepresentation) == 0;
 }
 
 - (BOOL)restoreBackupHostsFile {
-    NSString* backupPath = [self backupHostFilePath];
-    
-	if(![fileMan removeItemAtPath: hostFilePath error: nil])
-		return NO;
-	if(![fileMan isReadableFileAtPath: backupPath] || ![fileMan moveItemAtPath: backupPath toPath: hostFilePath error: nil])
-		return NO;
+    NSString* path = [self backupHostFilePath];
+    if (![[[fileMan attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular]) return NO;
+    NSString* contents = [NSString stringWithContentsOfFile:path usedEncoding:NULL error:nil];
+    if (!contents.length || [contents containsString:kHostFileBlockerSelfControlHeader]) return NO;
 
-	return YES;
+    // A failed rename leaves both the live file and the recovery copy in place.
+    if (rename(path.fileSystemRepresentation, hostFilePath.fileSystemRepresentation) != 0) return NO;
+    [self revertFileContentsToDisk];
+    return YES;
 }
 
 - (void)addSelfControlBlockHeader {

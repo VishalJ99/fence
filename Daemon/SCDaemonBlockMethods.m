@@ -1083,7 +1083,7 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
         // Revert the host file blocker's file contents to disk so we can check
         // whether or not it still contains the block after our write (aka we messed up).
         [hostFileBlockerSet revertFileContentsToDisk];
-        if(!success || [hostFileBlockerSet.defaultBlocker containsSelfControlBlock]) {
+        if(!success || [hostFileBlockerSet containsSelfControlBlock]) {
             NSLog(@"WARNING: Error removing host file block.  Attempting to restore backup.");
 
             if([hostFileBlockerSet restoreBackupHostsFile])
@@ -1091,9 +1091,6 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
             else
                 NSLog(@"ERROR: Host file backup could not be restored.  This may result in a permanent block.");
         }
-
-        // Get rid of the backup file since we're about to make a new one.
-        [hostFileBlockerSet deleteBackupHostsFile];
 
         // Perform the re-add of the rules
         SCBlockApplyResult *integrityResult = [SCHelperToolUtilities installBlockRulesFromSettings];

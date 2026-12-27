@@ -120,6 +120,8 @@
 - (BOOL)restoreBackupHostsFile {
     BOOL ret = YES;
     for (HostFileBlocker* blocker in self.blockers) {
+        // Another copy may have failed while this one was cleaned successfully.
+        if (![blocker containsSelfControlBlock]) continue;
         BOOL blockerSucceeded = [blocker restoreBackupHostsFile];
         ret = blockerSucceeded && ret;
     }

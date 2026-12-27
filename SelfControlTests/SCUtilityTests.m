@@ -4453,6 +4453,12 @@ NSDictionary* veryLongBlockLegacyDict; // year-long block, one day in
                                                     error:&error]);
 
     HostFileBlocker* blocker = [[HostFileBlocker alloc] initWithPath:hostsPath];
+    NSString* otherBackup = [hostsPath stringByAppendingPathExtension:@"bak"];
+    NSData* unrelated = [@"unrelated backup" dataUsingEncoding:NSUTF8StringEncoding];
+    XCTAssertTrue([unrelated writeToFile:otherBackup atomically:YES]);
+    XCTAssertFalse([blocker restoreBackupHostsFile]);
+    XCTAssertTrue([blocker verifyNewFileContentsWithError:nil]);
+    XCTAssertTrue([blocker createBackupHostsFile]);
     XCTAssertFalse([blocker containsCompleteSelfControlBlock]);
     [blocker addSelfControlBlockHeader];
     XCTAssertTrue([blocker containsSelfControlBlock]);
@@ -4473,6 +4479,11 @@ NSDictionary* veryLongBlockLegacyDict; // year-long block, one day in
                                                    error:&error]);
     XCTAssertFalse([blocker verifyNewFileContentsWithError:&error]);
     XCTAssertEqual(error.code, SCHostFileBlockerErrorContentsMismatch);
+
+    XCTAssertTrue([blocker restoreBackupHostsFile]);
+    XCTAssertFalse([blocker containsSelfControlBlock]);
+    XCTAssertEqualObjects([NSData dataWithContentsOfFile:hostsPath], [@"127.0.0.1 localhost\n" dataUsingEncoding:NSUTF8StringEncoding]);
+    XCTAssertEqualObjects([NSData dataWithContentsOfFile:otherBackup], unrelated);
     [[NSFileManager defaultManager] removeItemAtPath:directory error:nil];
 }
 

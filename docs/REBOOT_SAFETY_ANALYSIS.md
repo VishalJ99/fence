@@ -89,7 +89,7 @@ ANY layer detects block → Start checkup timer (1-second monitoring)
 | `ActiveBlocklist` | Same plist | root | Filesystem permissions |
 | DNS redirect rules | `/etc/hosts` | root | FSEventStream watcher |
 | Firewall rules | `/etc/pf.anchors/org.eyebeam` | root | 15-second integrity check |
-| Hosts backup | `/etc/hosts.bak` | root | Used for recovery |
+| Hosts backup | `/etc/hosts.fence-backup` | root | Used for recovery |
 | Approved schedules | Daemon plist | root | Pre-authorized on commit |
 | V2 commitment envelopes | Daemon plist | root | Immutable owner/absolute-week admission, including zero segments |
 | Active provenance | Daemon plist | root | Distinguishes manual/test/V1/V2 ownership |

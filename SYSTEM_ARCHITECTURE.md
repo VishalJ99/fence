@@ -418,7 +418,7 @@ graph TB
 ### 4.2 /etc/hosts Blocking
 
 **How it works:**
-1. Backup original: `/etc/hosts` → `/etc/hosts.bak`
+1. Back up `/etc/hosts` to `/etc/hosts.fence-backup`
 2. Add SelfControl block section with markers
 3. For each domain: add `0.0.0.0 domain` and `:: domain`
 4. DNS lookups now return localhost (connection fails)
@@ -841,7 +841,7 @@ The current architecture is extensible via:
 | Path | Purpose |
 |------|---------|
 | `/etc/hosts` | DNS redirect rules |
-| `/etc/hosts.bak` | Backup before modification |
+| `/etc/hosts.fence-backup` | Backup before modification |
 | `/etc/pf.conf` | Packet filter main config |
 | `/etc/pf.anchors/org.eyebeam` | SelfControl's PF rules |
 | `/usr/local/etc/.{SHA1}.plist` | Persistent settings |

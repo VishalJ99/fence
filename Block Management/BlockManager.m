@@ -335,7 +335,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 
 	if(!isAllowlist && ![hostBlockerSet.defaultBlocker containsSelfControlBlock]) {
 		NSError* backupError = nil;
-        BOOL backupSucceeded = [hostBlockerSet createBackupHostsFileWithError:&backupError];
+        BOOL backupSucceeded = cleanupSucceeded && [hostBlockerSet createBackupHostsFileWithError:&backupError];
 		[hostBlockerSet addSelfControlBlockHeader];
         BOOL headerReady = [hostBlockerSet.defaultBlocker containsSelfControlBlock];
 		hostsBlockingEnabled = headerReady;
@@ -676,7 +676,7 @@ static NSMutableSet<SCBlockEntry *> *unresolvedPortRules;
 		}
 	}
 
-	[hostBlockerSet deleteBackupHostsFile];
+    if (hostSuccess) [hostBlockerSet deleteBackupHostsFile];
 
     // Clear all block settings to prevent stale data showing "Finishing" on next block
     NSError *settingsSyncError = nil;
