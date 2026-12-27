@@ -42,6 +42,8 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 @property (nonatomic, strong, nullable) NSTimer *breakCountdownTimer;
 @property (nonatomic, weak, nullable) NSMenuItem *activeBreakStatusItem;
 @property (nonatomic, weak, nullable) NSMenuItem *timedBreakActionItem;
+@property (nonatomic) NSInteger bundleStatusMinute;
+@property (nonatomic) BOOL bundleStatusOnBreak;
 @property (nonatomic, strong, nullable) NSTimer *warningArmTimer;
 @property (nonatomic, strong) SCCountdownWarningController *countdownWarningController;
 @property (nonatomic, copy, nullable) NSString *dismissedWarningIdentifier;
@@ -214,26 +216,17 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
             self.activeBreakStatusItem = breakItem;
         }
 
+        self.bundleStatusMinute = (NSInteger)(NSDate.date.timeIntervalSince1970 / 60);
+        self.bundleStatusOnBreak = breakSuspendsEnforcement;
         NSUInteger renderedBundleCount = 0;
         for (SCBlockBundle *bundle in manager.bundles) {
             if (breakSuspendsEnforcement) break;
             if (!bundle.enabled || bundle.entries.count == 0) continue;
 
-            NSColor *statusColor;
-            NSString *status = [manager displayStatusForBundle:bundle color:&statusColor];
-            if (status.length == 0) continue;
-            NSString *fullText = [NSString stringWithFormat:@"● %@ %@", bundle.name, status];
-
-            NSMenuItem *bundleItem = [[NSMenuItem alloc] initWithTitle:fullText
-                                                                action:nil
-                                                         keyEquivalent:@""];
-
-            // Create attributed string with colored text
-            NSMutableAttributedString *attrTitle = [[NSMutableAttributedString alloc] initWithString:fullText];
-            [attrTitle addAttribute:NSForegroundColorAttributeName value:statusColor range:NSMakeRange(0, fullText.length)];
-            [attrTitle addAttribute:NSFontAttributeName value:[NSFont systemFontOfSize:13] range:NSMakeRange(0, fullText.length)];
-
-            bundleItem.attributedTitle = attrTitle;
+            NSMenuItem *bundleItem = [[NSMenuItem alloc] initWithTitle:@"" action:nil keyEquivalent:@""];
+            bundleItem.representedObject = bundle.bundleID;
+            [self updateBundleItem:bundleItem bundle:bundle onBreak:NO];
+            if (!bundleItem.title.length) continue;
             bundleItem.enabled = NO;
 
             [self.statusMenu addItem:bundleItem];
@@ -492,11 +485,37 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
     breakItem.attributedTitle = breakTitle;
 }
 
+- (void)updateBundleItem:(NSMenuItem *)item bundle:(SCBlockBundle *)bundle onBreak:(BOOL)onBreak {
+    SCScheduleManager *manager = [SCScheduleManager sharedManager];
+    NSColor *color = NSColor.systemGreenColor;
+    NSString *status = onBreak && [manager isBundleProtected:bundle.bundleID]
+        ? @"allowed during break" : [manager displayStatusForBundle:bundle color:&color];
+    NSString *text = status.length ? [NSString stringWithFormat:@"● %@ %@", bundle.name, status] : @"";
+    item.title = text;
+    item.attributedTitle = [[NSAttributedString alloc] initWithString:text attributes:@{
+        NSForegroundColorAttributeName: color,
+        NSFontAttributeName: [NSFont systemFontOfSize:13],
+    }];
+}
+
 - (void)refreshTrackedMenuItems {
     // Only mutate existing item properties here, never add/remove items, change
     // actions/submenus, or replace the status menu beneath AppKit's tracker.
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     [self updateActiveBreakStatusItem];
+
+    // Schedule boundaries are minute-aligned, but breaks can expire mid-minute.
+    NSInteger minute = (NSInteger)(NSDate.date.timeIntervalSince1970 / 60);
+    BOOL onBreak = manager.hasActiveTimedBreak && !manager.protectedHoursActiveNow;
+    if (minute != self.bundleStatusMinute || onBreak != self.bundleStatusOnBreak) {
+        self.bundleStatusMinute = minute;
+        self.bundleStatusOnBreak = onBreak;
+        for (NSMenuItem *item in self.statusMenu.itemArray) {
+            if (![item.representedObject isKindOfClass:NSString.class]) continue;
+            SCBlockBundle *bundle = [manager bundleWithID:item.representedObject];
+            if (bundle) [self updateBundleItem:item bundle:bundle onBreak:onBreak];
+        }
+    }
 
     NSMenuItem *breakAction = self.timedBreakActionItem;
     if (breakAction == nil) return;
@@ -748,6 +767,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 
     self.statusItem.button.image = [self statusImage];
     if (self.menuIsTracking || self.menuCloseRefreshScheduled || self.menuPopulationInProgress) {
+        self.bundleStatusMinute = -1;
         [self refreshTrackedMenuItems];
     } else {
         [self rebuildMenu];
