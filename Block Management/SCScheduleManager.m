@@ -3919,7 +3919,9 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
             self.timedBreakMutationInFlight = NO;
             [self postChangeNotification];
             // Ending early never refunds the already-consumed daily credit.
-            if (completion != nil) completion(ended, error);
+            NSError *failure = ended && error ? SCScheduleCommitError(60, @"evaluate",
+                @"Your break ended, but Fence couldn’t confirm that blocking resumed. It will check again automatically.", YES) : error;
+            if (completion != nil) completion(ended, failure);
         });
     }];
 }

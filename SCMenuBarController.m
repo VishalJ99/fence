@@ -927,7 +927,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
     [manager endTimedBreakWithCompletion:^(BOOL ended, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self updateStatus];
-            if (ended) return;
+            if (ended && !error) return;
             NSError *displayError = error ?: [NSError errorWithDomain:@"FenceBreakError"
                 code:2
                 userInfo:@{NSLocalizedDescriptionKey:

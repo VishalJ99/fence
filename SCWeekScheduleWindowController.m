@@ -1473,11 +1473,13 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             [self reloadData];
             [self.window makeKeyAndOrderFront:nil];
             [NSApp activateIgnoringOtherApps:YES];
-            if (ended || [SCMiscUtilities errorIsAuthCanceled:error]) return;
+            if ((ended && !error) || [SCMiscUtilities errorIsAuthCanceled:error]) return;
 
             NSAlert *alert = [[NSAlert alloc] init];
-            alert.messageText = @"Commitment Was Not Ended";
-            alert.informativeText = error.localizedDescription ?: @"Fence could not end the recurring commitment.";
+            alert.messageText = ended ? @"Commitment ended, but blocking may still be active" : @"Commitment Was Not Ended";
+            alert.informativeText = ended
+                ? @"Fence couldn’t confirm that your apps and sites were unblocked. It will check again automatically."
+                : (error.localizedDescription ?: @"Fence could not end the recurring commitment.");
             alert.alertStyle = NSAlertStyleCritical;
             [alert beginSheetModalForWindow:self.window completionHandler:nil];
         });
@@ -1493,10 +1495,10 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         [manager endTimedBreakWithCompletion:^(BOOL ended, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self reloadData];
-                if (ended || [SCMiscUtilities errorIsAuthCanceled:error]) return;
+                if ((ended && !error) || [SCMiscUtilities errorIsAuthCanceled:error]) return;
 
                 NSAlert *alert = [[NSAlert alloc] init];
-                alert.messageText = @"Break Was Not Ended";
+                alert.messageText = ended ? @"Blocking not confirmed" : @"Break Was Not Ended";
                 alert.informativeText = error.localizedDescription ?: @"Fence could not end the active break.";
                 alert.alertStyle = NSAlertStyleCritical;
                 [alert beginSheetModalForWindow:self.window completionHandler:nil];
