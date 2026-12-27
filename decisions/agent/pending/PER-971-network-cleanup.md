@@ -18,3 +18,19 @@ the declared state for retry and roll back a failed break.
 for byte comparisons, simulated failures and successful retries. No live
 firewall or system configuration was used. A Mac with other network services
 enabled still needs a live check in an isolated environment.
+
+## Emergency cleanup
+
+At 7a17723 the emergency path still looked only at the main hosts file.
+Treat every supported VPN copy that Fence can modify as part of cleanup.
+Use the existing file paths. Leave unreadable or ambiguous files untouched
+and report incomplete recovery. A failed final rule query also prevents
+a success message. Keep the fallback independent of the helper because
+an unresponsive helper is one reason to use it.
+
+The emergency resource runs a local Perl file operation with core modules.
+It stages changed data in the same directory, preserving owner, group and
+mode. ACLs and extended attributes are not explicitly copied. If another
+writer puts a row indistinguishable from a generated rule inside Fence’s
+markers, the reader cannot distinguish its author. The raw-byte checks
+and temporary file behavior were verified with fixtures only.

@@ -4,6 +4,94 @@
 
 set -e
 
+# Use the same byte-level ownership checks for cleanup and the final reread.
+fence_file() {
+    /usr/bin/perl - "$@" <<'PERL'
+use strict;
+use warnings;
+use Fcntl qw(O_RDONLY O_NOFOLLOW);
+use File::Basename qw(dirname);
+use File::Temp;
+
+my ($action, $kind, $path, $optional) = @ARGV;
+my $dir = dirname($path);
+exit 1 if $kind eq 'anchor' && -l $dir;
+my @before = lstat $path;
+exit($optional && $!{ENOENT} ? 0 : 1) unless @before;
+exit 1 unless -f _ && $before[3] == 1;
+sysopen(my $in, $path, O_RDONLY | O_NOFOLLOW) or exit 1;
+my $original = '';
+while (1) {
+    my $count = sysread($in, $original, 65536, length($original));
+    exit 1 unless defined $count;
+    last unless $count;
+}
+close $in or exit 1;
+exit 1 unless length($original) == $before[7];
+
+my @kept;
+if ($kind eq 'hosts') {
+    @kept = ('');
+    my $inside = 0;
+    for my $line (split /(?<=\n)/, $original) {
+        if ($line =~ /^# BEGIN SELFCONTROL BLOCK(?:\r?\n)?\z/) {
+            exit 1 if $inside;
+            $kept[-1] =~ s/(?<!\r)\n\z//; # HostFileBlocker prepends one LF.
+            push @kept, '';
+            $inside = 1;
+        } elsif ($line =~ /^# END SELFCONTROL BLOCK(?:\r?\n)?\z/) {
+            exit 1 unless $inside;
+            $inside = 0;
+        } else {
+            # VPNs can insert their own rows even between our markers.
+            next if $inside && $line =~ /^(?:0\.0\.0\.0|::)\t[^\s#]+\r?\n\z/;
+            $kept[-1] .= $line;
+        }
+    }
+    exit 1 if $inside;
+} elsif ($kind eq 'pf') {
+    # Exact kPFFenceSection from PacketFilter.m, including both outer LFs.
+    my $anchor = 'anchor "org.eyebeam"';
+    my $load = 'load anchor "org.eyebeam" from "/etc/pf.anchors/org.eyebeam"';
+    @kept = split /\n\Q$anchor\E\n\Q$load\E\n/, $original, -1;
+    exit 1 if grep { /^(?:\Q$anchor\E|\Q$load\E)\r?$/m } @kept;
+} elsif ($kind ne 'anchor') {
+    exit 1;
+}
+
+# Restore a separator only if removal would fuse two surviving lines.
+my $clean = '';
+for my $part (@kept) {
+    next unless length $part;
+    $clean .= "\n" if length($clean) && $clean !~ /\n\z/ && $part !~ /^\r?\n/;
+    $clean .= $part;
+}
+exit 0 if $clean eq $original;
+exit 1 unless $action eq 'clean';
+# Stage beside the original so failed writes cannot truncate a network file.
+my $tmp = File::Temp->new(DIR => $dir);
+print {$tmp} $clean or exit 1;
+close $tmp or exit 1;
+chown $before[4], $before[5], $tmp->filename or exit 1;
+chmod $before[2] & 07777, $tmp->filename or exit 1;
+my @now = lstat $path;
+exit 1 unless @now && "@now[0,1,7,9,10]" eq "@before[0,1,7,9,10]";
+rename $tmp->filename, $path or exit 1;
+PERL
+}
+
+# Keep in sync with HostFileBlockerSet's Juniper and Cisco copies.
+hosts_files() {
+    local copy
+    fence_file "$1" hosts /etc/hosts || HOSTS_CLEAN=0
+    for copy in /etc/pulse-hosts.bak /etc/jnpr-pulse-hosts.bak \
+                /etc/pulse.hosts.bak /etc/jnpr-nc-hosts.bak /etc/hosts.ac; do
+        fence_file "$1" hosts "$copy" optional || HOSTS_CLEAN=0
+    done
+}
+
+HOSTS_CLEAN=1
+PF_CLEAN=1
 echo "=== Fence Emergency Wipe ==="
 
 # 1. Stop daemon
@@ -14,19 +102,14 @@ launchctl bootout system/org.eyebeam.selfcontrold 2>/dev/null || echo "Daemon no
 echo "Clearing firewall rules..."
 # Flush rules from anchor
 pfctl -a org.eyebeam -F all 2>/dev/null || echo "No pf rules to clear"
-# Empty the anchor file
-: > /etc/pf.anchors/org.eyebeam 2>/dev/null || true
-# Remove org.eyebeam references from pf.conf
-if [ -f /etc/pf.conf ]; then
-    sed -i '' '/org\.eyebeam/d' /etc/pf.conf
-    echo "Cleaned pf.conf"
-fi
+fence_file clean anchor /etc/pf.anchors/org.eyebeam optional || PF_CLEAN=0
+fence_file clean pf /etc/pf.conf || PF_CLEAN=0
 # Reload pf config
 pfctl -f /etc/pf.conf 2>/dev/null || true
 
 # 3. Clear hosts file
 echo "Clearing hosts file..."
-sed -i '' '/# BEGIN SELFCONTROL BLOCK/,/# END SELFCONTROL BLOCK/d' /etc/hosts
+hosts_files clean
 
 # 4. Flush DNS cache
 echo "Flushing DNS cache..."
@@ -79,21 +162,17 @@ echo "=== Wipe Complete ==="
 # Return a fixed-format, non-sensitive postcondition token to the app. The app
 # consumes an emergency credit only when every physical layer verifies clean.
 SETTINGS_CLEARED=1
-HOSTS_CLEAN=1
-PF_CLEAN=1
 
 if [ -e "$SETTINGS_FILE" ] || [ -L "$SETTINGS_FILE" ]; then
     SETTINGS_CLEARED=0
 fi
 
-if grep -q '# BEGIN SELFCONTROL BLOCK' /etc/hosts 2>/dev/null; then
-    HOSTS_CLEAN=0
-fi
+hosts_files verify
+fence_file verify anchor /etc/pf.anchors/org.eyebeam optional || PF_CLEAN=0
+fence_file verify pf /etc/pf.conf || PF_CLEAN=0
 
-PF_RULES=$(pfctl -a org.eyebeam -sr 2>/dev/null || true)
-if [ -n "$(printf '%s' "$PF_RULES" | tr -d '[:space:]')" ] || \
-   grep -q 'org\.eyebeam' /etc/pf.conf 2>/dev/null || \
-   [ -s /etc/pf.anchors/org.eyebeam ]; then
+PF_RULES=$(pfctl -a org.eyebeam -sr 2>/dev/null) || PF_CLEAN=0
+if [ -n "$(printf '%s' "$PF_RULES" | tr -d '[:space:]')" ]; then
     PF_CLEAN=0
 fi
 
