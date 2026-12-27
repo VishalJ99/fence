@@ -1488,6 +1488,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 if (strongSelf == nil) return;
 
                 strongSelf.commitInFlight = NO;
+                if (manager.hasRecurringCommitment) [strongSelf.calendarGridView.undoManager removeAllActions];
                 [strongSelf reloadData];
                 [strongSelf.window makeKeyAndOrderFront:nil];
                 [NSApp activateIgnoringOtherApps:YES];
@@ -2113,27 +2114,26 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 #pragma mark - SCBundleEditorDelegate
 
 - (void)bundleEditor:(SCBundleEditorController *)editor didSaveBundle:(SCBlockBundle *)bundle {
-    SCScheduleManager *manager = [SCScheduleManager sharedManager];
-
-    if (editor.isNewBundle) {
-        // A drag after Add must never silently edit the previously selected row.
-        self.focusedBundleID = nil;
-        [manager addBundle:bundle];
-    } else if (manager.hasRecurringCommitment) {
-        [manager updateBundle:bundle];
-    } else {
-        [self saveBundleWithUndo:bundle];
-    }
-
+    [self saveBundleWithUndo:bundle forID:bundle.bundleID];
     self.bundleEditorController = nil;
 }
 
-- (void)saveBundleWithUndo:(SCBlockBundle *)bundle {
+// A nil previous value means Undo should remove just the newly added row.
+- (void)saveBundleWithUndo:(nullable SCBlockBundle *)bundle forID:(NSString *)bundleID {
     SCScheduleManager *manager = SCScheduleManager.sharedManager;
-    SCBlockBundle *previous = [manager bundleWithID:bundle.bundleID];
-    if (!previous || [previous.toDictionary isEqual:bundle.toDictionary]) return;
-    [[self.calendarGridView.undoManager prepareWithInvocationTarget:self] saveBundleWithUndo:[previous copy]];
-    [manager updateBundle:bundle];
+    SCBlockBundle *previous = [manager bundleWithID:bundleID];
+    if ([previous.toDictionary isEqual:bundle.toDictionary]) return;
+    if (!manager.hasRecurringCommitment) {
+        [[self.calendarGridView.undoManager prepareWithInvocationTarget:self] saveBundleWithUndo:[previous copy] forID:bundleID];
+    }
+    if (!bundle) {
+        [manager removeBundleWithID:bundleID];
+    } else if (previous) {
+        [manager updateBundle:bundle];
+    } else {
+        self.focusedBundleID = nil;
+        [manager addBundle:bundle];
+    }
 }
 
 - (void)bundleEditorDidCancel:(SCBundleEditorController *)editor {
@@ -2143,6 +2143,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 - (void)bundleEditor:(SCBundleEditorController *)editor didDeleteBundle:(SCBlockBundle *)bundle {
     SCScheduleManager *manager = [SCScheduleManager sharedManager];
     [manager removeBundleWithID:bundle.bundleID];
+    // Explicit Delete is irreversible. Older actions must not recreate that row.
+    [self.calendarGridView.undoManager removeAllActions];
     self.bundleEditorController = nil;
 }
 
