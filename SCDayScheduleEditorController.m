@@ -421,8 +421,9 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
         self.dragStartY = point.y;
         self.dragStartMinutes = [self minutesFromY:point.y];
 
-        // Check if near top edge (resize start)
-        if (point.y - startY < kEdgeDetectionZone) {
+        // Leave a middle drag target even on a short window.
+        CGFloat edgeZone = MIN(kEdgeDetectionZone, (endY - startY) / 3);
+        if (point.y - startY < edgeZone) {
             self.draggingStartEdge = YES;
             self.draggingEndEdge = NO;
             self.draggingWholeBlock = NO;
@@ -430,7 +431,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
         }
 
         // Check if near bottom edge (resize end)
-        if (endY - point.y < kEdgeDetectionZone) {
+        if (endY - point.y <= edgeZone) {
             self.draggingStartEdge = NO;
             self.draggingEndEdge = YES;
             self.draggingWholeBlock = NO;
@@ -517,7 +518,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
         // Moving start time (resize from top)
         NSInteger endMinutes = [window endMinutes];
-        if (minutes < endMinutes - 15) {
+        if (minutes <= endMinutes - 15) {
             window.startTime = [self timeStringFromMinutes:minutes];
         }
     } else if (self.draggingEndEdge) {
@@ -526,7 +527,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
         // Moving end time (resize from bottom)
         NSInteger startMinutes = [window startMinutes];
-        if (minutes > startMinutes + 15) {
+        if (minutes >= startMinutes + 15) {
             window.endTime = [self timeStringFromMinutes:minutes];
         }
     } else if (self.draggingWholeBlock) {
@@ -625,7 +626,8 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
         if (!NSPointInRect(point, windowRect)) continue;
 
         // Near top or bottom edge - resize cursor
-        if (point.y - startY < kEdgeDetectionZone || endY - point.y < kEdgeDetectionZone) {
+        CGFloat edgeZone = MIN(kEdgeDetectionZone, (endY - startY) / 3);
+        if (point.y - startY < edgeZone || endY - point.y <= edgeZone) {
             [[NSCursor resizeUpDownCursor] set];
             return;
         }
