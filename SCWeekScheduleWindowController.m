@@ -1445,16 +1445,33 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Start Recurring Commitment?";
 
+    NSMutableArray<NSString *> *participatingNames = [NSMutableArray array];
     NSMutableArray<NSString *> *bundlesWithNoAllowBlocks = [NSMutableArray array];
     BOOL includesApps = NO;
     for (SCBlockBundle *bundle in manager.bundles) {
         if (!bundle.enabled || !bundle.entries.count) continue;
         SCWeeklySchedule *schedule = [manager recurringScheduleForBundleID:bundle.bundleID];
         if (bundle.policy == SCBundlePolicyBlock && !schedule.hasAnyWindows) continue;
+        [participatingNames addObject:bundle.name];
         if (bundle.appEntryCount) includesApps = YES;
         if (bundle.policy == SCBundlePolicyAllow && !schedule.hasAnyWindows) {
             [bundlesWithNoAllowBlocks addObject:bundle.name];
         }
+    }
+
+    if (participatingNames.count == 1 && manager.bundles.count > 1) {
+        NSString *name = participatingNames.firstObject;
+        if (name.length > 32) {
+            NSRange prefix = [name rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 31)];
+            name = [[name substringWithRange:prefix] stringByAppendingString:@"…"];
+        }
+        alert.messageText = [NSString stringWithFormat:@"Commit only to “%@”?", name];
+    } else if (participatingNames.count == 2) {
+        alert.messageText = participatingNames[0].length + participatingNames[1].length <= 32
+            ? [NSString stringWithFormat:@"Commit to “%@” and “%@”?", participatingNames[0], participatingNames[1]]
+            : @"Commit to both bundles?";
+    } else if (participatingNames.count > 2) {
+        alert.messageText = [NSString stringWithFormat:@"Commit to all %lu bundles?", (unsigned long)participatingNames.count];
     }
 
     NSString *timezoneSummary = nil;
