@@ -990,7 +990,11 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         if (![manager isBundleProtected:bundle.bundleID] && bundle.enabled && bundle.entries.count &&
             [self.scheduleEditDraft[bundle.bundleID] hasAnyWindows]) return YES;
     }
-    return ![[SCRecurringScheduleCompiler canonicalDictionariesForSchedules:self.scheduleEditBaseline.allValues]
+    return [self hasUnsavedWindowChanges];
+}
+
+- (BOOL)hasUnsavedWindowChanges {
+    return self.scheduleEditBaseline && ![[SCRecurringScheduleCompiler canonicalDictionariesForSchedules:self.scheduleEditBaseline.allValues]
         isEqual:[SCRecurringScheduleCompiler canonicalDictionariesForSchedules:self.scheduleEditDraft.allValues]];
 }
 
@@ -1004,6 +1008,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     self.titleLabel.stringValue = editing ? @"Edit Schedule" : @"Fence";
     self.editScheduleButton.hidden = !manager.hasRecurringCommitment;
     self.editScheduleButton.title = self.scheduleEditSaving ? @"Saving…" : (editing ? @"Save Changes" : @"Edit Schedule");
+    self.editScheduleButton.keyEquivalent = editing ? @"s" : @"";
+    self.editScheduleButton.keyEquivalentModifierMask = NSEventModifierFlagCommand;
     self.editScheduleButton.enabled = !self.scheduleEditSaving &&
         !manager.recurringScheduleMigrationNeedsChoice && (!editing || self.hasScheduleEditChanges);
     self.cancelScheduleEditButton.hidden = !editing;
@@ -1122,6 +1128,17 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     // Keep the save result attached to its editor while the helper replies.
     if (self.scheduleEditSaving) {
         NSBeep();
+        return NO;
+    }
+    if ([self hasUnsavedWindowChanges]) {
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Discard your schedule changes?";
+        alert.informativeText = @"Your changes haven’t been saved. Keep editing to review or save them.";
+        [alert addButtonWithTitle:@"Keep Editing"];
+        [alert addButtonWithTitle:@"Discard Changes"];
+        [alert beginSheetModalForWindow:sender completionHandler:^(NSModalResponse response) {
+            if (response == NSAlertSecondButtonReturn) [sender close];
+        }];
         return NO;
     }
     return YES;

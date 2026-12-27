@@ -1742,9 +1742,9 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
         }
     }
 
-    // Cmd+S = Disable (schedule auto-saves, don't trigger blocklist save)
+    // Only ordinary edits auto-save. Active drafts use the window’s Save Changes button.
     if (cmdPressed && !shiftPressed && [chars isEqualToString:@"s"]) {
-        return YES;
+        return self.activeEditBaselineSchedules == nil;
     }
 
     // Cmd+C = Copy selected block
