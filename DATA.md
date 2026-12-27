@@ -20,4 +20,4 @@
 - `decisions/human/PER-444-travel-timezone-contract.md` — approved recurring-commitment timezone ownership, Location Services travel mode, privacy, failure fallback, and rollback contract.
 - `decisions/human/PER-444-macos-countdown-warning-surface.md` — approved non-activating 90-second macOS block-start and break-end warning pill contract.
 - `decisions/agent/pending/PER-971-interrupted-calendar-saves.md` — how the Mac app recovers a confirmed edit when interrupted before the reply.
-- `decisions/human/PER-971-app-account-scope.md` — confirmed owner-only app termination on a shared Mac.
+- `decisions/human/PER-971-app-account-scope.md` — confirmed all-account app blocking, opt-out and warning on a shared Mac.

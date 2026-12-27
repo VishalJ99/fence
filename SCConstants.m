@@ -10,6 +10,8 @@
 OSStatus const AUTH_CANCELLED_STATUS = -60006;
 NSString * const SCFenceAppBundleIdentifier = @"org.eyebeam.Fence";
 
+NSString * const SCBlockAppsForAllUsersKey = @"BlockAppsForAllUsers";
+
 @implementation SCConstants
 
 +  (NSArray<NSString*>*)systemSoundNames {
@@ -57,6 +59,7 @@ NSString * const SCFenceAppBundleIdentifier = @"org.eyebeam.Fence";
             @"BlockSound": @5,
             @"ClearCaches": @YES,
             @"AllowLocalNetworks": @YES,
+            SCBlockAppsForAllUsersKey: @YES,
             // if the user has checked the box to "send crash reports to third-party developers", we'll default Sentry on
             // otherwise it defaults off, but we'll still prompt to ask them if we can send data
             // Fence telemetry requires explicit Fence consent. The system-wide

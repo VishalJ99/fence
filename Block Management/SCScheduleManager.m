@@ -2083,6 +2083,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     NSDictionary<NSString *, id> *blockSettings = @{
         @"ClearCaches": [defaults objectForKey:@"ClearCaches"] ?: @NO,
         @"AllowLocalNetworks": [defaults objectForKey:@"AllowLocalNetworks"] ?: @YES,
+        SCBlockAppsForAllUsersKey: @(self.blockAppsForAllUsers),
         @"EvaluateCommonSubdomains": [defaults objectForKey:@"EvaluateCommonSubdomains"] ?: @YES,
         @"IncludeLinkedDomains": [defaults objectForKey:@"IncludeLinkedDomains"] ?: @YES,
         @"BlockSoundShouldPlay": [defaults objectForKey:@"BlockSoundShouldPlay"] ?: @NO,
@@ -2469,6 +2470,13 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
         [[NSUUID alloc] initWithUUIDString:commitment[@"generation"]] == nil ||
         ![commitment[@"lockEndsAt"] isKindOfClass:[NSDate class]]) return nil;
     return commitment;
+}
+
+- (NSDictionary *)recurringBlockSettings {
+    NSString *commitmentID = self.recurringCommitmentDictionary[@"commitmentID"];
+    if (!commitmentID) return nil;
+    NSDictionary *approved = [[SCSettings sharedSettings] valueForKey:@"ApprovedRecurringScheduleCommitments"];
+    return approved[commitmentID][@"blockSettings"];
 }
 
 - (BOOL)hasRecurringCommitment {
@@ -3212,9 +3220,7 @@ static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommo
 
     BOOL allowed = [self wouldBundleBeAllowed:bundle.bundleID];
     *color = allowed ? NSColor.systemGreenColor : NSColor.systemRedColor;
-    NSString *commitmentID = self.recurringCommitmentDictionary[@"commitmentID"];
-    NSDictionary *approved = [[SCSettings sharedSettings] valueForKey:@"ApprovedRecurringScheduleCommitments"];
-    BOOL expand = commitmentID && [approved[commitmentID][@"blockSettings"][@"EvaluateCommonSubdomains"] boolValue];
+    BOOL expand = [self.recurringBlockSettings[@"EvaluateCommonSubdomains"] boolValue];
     NSSet *items = SCStatusItems(bundle, expand);
     NSMutableSet *blocked = [NSMutableSet set];
     NSString *source = nil;
@@ -3759,6 +3765,20 @@ static NSSet<NSString *> *SCStatusItems(SCBlockBundle *bundle, BOOL includeCommo
     [defaults setInteger:resolved forKey:kEmergencyUnlockWaitMinutesKey];
     [defaults synchronize];
     [self postChangeNotification];
+}
+
+- (BOOL)blockAppsForAllUsers {
+    NSDictionary *settings = self.recurringBlockSettings;
+    if (settings) return [settings[SCBlockAppsForAllUsersKey] ?: @YES boolValue];
+    return [NSUserDefaults.standardUserDefaults boolForKey:SCBlockAppsForAllUsersKey];
+}
+
+- (void)setBlockAppsForAllUsers:(BOOL)enabled {
+    if (self.canEditProtectionSettings) [NSUserDefaults.standardUserDefaults setBool:enabled forKey:SCBlockAppsForAllUsersKey];
+}
+
+- (NSString *)appBlockingScope {
+    return self.blockAppsForAllUsers ? @"all Mac accounts" : @"your Mac account only";
 }
 
 - (BOOL)canEditProtectionSettings {

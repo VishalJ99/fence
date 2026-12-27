@@ -1070,7 +1070,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         if (!onBreak && blocksNow && bundle.appEntryCount && [manager wouldBundleBeAllowed:bundle.bundleID]) {
             joining |= isNew;
             [warnings addObject:[NSString stringWithFormat:
-                @"Saving can force-quit apps in %@ now. Save open work first.", bundle.name]];
+                @"Saving can immediately force-quit apps from “%@” in %@. Save open work first.", bundle.name, manager.appBlockingScope]];
         }
     }
     if (warnings.count) {
@@ -1418,9 +1418,11 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     alert.informativeText = [NSString stringWithFormat:
         @"Your seven-day schedule repeats until you explicitly end the commitment. During the commitment, only changes that increase blocking are allowed. You can end it after the selected period, outside Protected Hours. %@",
         timezoneSummary];
+    BOOL allUsers = manager.blockAppsForAllUsers;
     if (includesApps) {
-        alert.informativeText = [alert.informativeText stringByAppendingString:
-            @"\n\nFence can force-quit blocked apps in your account. Save open work first."];
+        alert.informativeText = [alert.informativeText stringByAppendingFormat:
+            @"\n\nFence can force-quit blocked apps in %@. Save open work first. Change this in Settings → Protection before committing.",
+            manager.appBlockingScope];
     }
 
     CGFloat accessoryHeight = bundlesWithNoAllowBlocks.count > 0 ? 78 : 30;
@@ -1469,7 +1471,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
                 ![currentCandidate isEqual:commitTimeZoneIdentifier] ||
                 (followsLocationTimeZone &&
                  currentTravelManager.usesTrustedTimeZoneForCommit != usesTrustedTimeZoneForCommit);
-            if (selectionChanged || currentCandidate == nil) {
+            if (selectionChanged || currentCandidate == nil || allUsers != manager.blockAppsForAllUsers) {
                 [self showCommitConfirmationDialog];
                 return;
             }

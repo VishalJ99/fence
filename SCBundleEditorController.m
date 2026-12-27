@@ -5,6 +5,7 @@
 
 #import "SCBundleEditorController.h"
 #import "SCUIUtilities.h"
+#import "SCScheduleManager.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #pragma mark - SCBundleEditorContentView (Private)
@@ -391,9 +392,10 @@
     panel.allowsMultipleSelection = YES;
     panel.directoryURL = [NSURL fileURLWithPath:@"/Applications"];
     panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"com.apple.application-bundle"]];
-    panel.message = self.isCommitted
-        ? @"Saving may force-quit these apps immediately in your account. Save open work first."
-        : @"Choose apps to block in your Mac account. Save open work before blocking starts.";
+    panel.message = [NSString stringWithFormat:self.isCommitted
+        ? @"Saving may force-quit these apps immediately in %@. Save open work first."
+        : @"Fence can force-quit these apps in %@. Save open work before blocking starts.",
+        SCScheduleManager.sharedManager.appBlockingScope];
 
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result == NSModalResponseOK) {

@@ -18,6 +18,7 @@
 @property (nonatomic, strong) NSTextField *emergencyWaitField;
 @property (nonatomic, strong) NSStepper *emergencyWaitStepper;
 @property (nonatomic, strong) NSTextField *emergencyWaitConstraintLabel;
+@property (nonatomic, strong) NSButton *allUsersToggle;
 @property (nonatomic, strong) NSButton *protectedHoursToggle;
 @property (nonatomic, strong) NSDatePicker *protectedStartPicker;
 @property (nonatomic, strong) NSDatePicker *protectedEndPicker;
@@ -34,24 +35,32 @@
 }
 
 - (void)loadView {
-    NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 540, 470)];
+    NSView *rootView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 540, 540)];
 
     self.summaryLabel = [NSTextField wrappingLabelWithString:
         @"Choose how much flexibility a committed recurring schedule allows."];
     self.summaryLabel.textColor = NSColor.secondaryLabelColor;
     self.summaryLabel.font = [NSFont systemFontOfSize:13];
 
+    self.allUsersToggle = [NSButton checkboxWithTitle:@"Apply app blocks to all Mac accounts"
+                                              target:self action:@selector(appScopeChanged:)];
+    NSTextField *scopeWarning = [NSTextField wrappingLabelWithString:
+        @"Fence can force-quit apps in other accounts when this is on. Website blocks always apply to everyone."];
+    scopeWarning.font = [NSFont systemFontOfSize:11];
+    scopeWarning.textColor = NSColor.secondaryLabelColor;
+
     NSBox *creditsBox = [self breakCreditsBox];
     NSBox *emergencyWaitBox = [self emergencyWaitBox];
     NSBox *protectedHoursBox = [self protectedHoursBox];
 
     NSStackView *mainStack = [NSStackView stackViewWithViews:@[
-        self.summaryLabel, creditsBox, emergencyWaitBox, protectedHoursBox
+        self.summaryLabel, self.allUsersToggle, scopeWarning, creditsBox, emergencyWaitBox, protectedHoursBox
     ]];
     mainStack.orientation = NSUserInterfaceLayoutOrientationVertical;
     mainStack.alignment = NSLayoutAttributeLeading;
     mainStack.spacing = 14;
     [mainStack setCustomSpacing:18 afterView:self.summaryLabel];
+    [mainStack setCustomSpacing:4 afterView:self.allUsersToggle];
     mainStack.translatesAutoresizingMaskIntoConstraints = NO;
     [rootView addSubview:mainStack];
 
@@ -60,6 +69,7 @@
         [mainStack.trailingAnchor constraintEqualToAnchor:rootView.trailingAnchor constant:-24],
         [mainStack.topAnchor constraintEqualToAnchor:rootView.topAnchor constant:24],
         [mainStack.bottomAnchor constraintLessThanOrEqualToAnchor:rootView.bottomAnchor constant:-24],
+        [scopeWarning.widthAnchor constraintEqualToAnchor:mainStack.widthAnchor],
         [creditsBox.widthAnchor constraintEqualToAnchor:mainStack.widthAnchor],
         [emergencyWaitBox.widthAnchor constraintEqualToAnchor:mainStack.widthAnchor],
         [protectedHoursBox.widthAnchor constraintEqualToAnchor:mainStack.widthAnchor],
@@ -319,6 +329,8 @@
         self.summaryLabel.textColor = NSColor.secondaryLabelColor;
     }
 
+    self.allUsersToggle.state = manager.blockAppsForAllUsers;
+    self.allUsersToggle.enabled = canEditSettings;
     self.creditsField.integerValue = allowance;
     self.creditsStepper.integerValue = allowance;
     BOOL canChangeCredits = canEditSettings || (canStrictify && allowance > 0);
@@ -378,6 +390,11 @@
     } else {
         self.protectedHoursStatusLabel.stringValue = @"Off";
     }
+}
+
+- (void)appScopeChanged:(NSButton *)sender {
+    SCScheduleManager.sharedManager.blockAppsForAllUsers = sender.state == NSControlStateValueOn;
+    [self refreshFromManager];
 }
 
 - (void)breakAllowanceChanged:(id)sender {

@@ -181,6 +181,8 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 @property (nonatomic, readonly) NSInteger breakCreditsRemainingToday;
 @property (nonatomic, readonly) NSInteger emergencyUnlockWaitMinutes;
 @property (nonatomic, readonly) BOOL canEditProtectionSettings;
+@property (nonatomic) BOOL blockAppsForAllUsers;
+@property (nonatomic, readonly) NSString *appBlockingScope;
 /// Active recurring commitments may keep only monotonic stricter changes.
 /// Legacy finite commitments remain fully locked.
 @property (nonatomic, readonly) BOOL canMakeProtectionSettingsStricter;

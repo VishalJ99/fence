@@ -210,6 +210,7 @@ static BOOL SCSettingsProtectedHoursAreValid(id candidate) {
         @"BlockSound": @5,
         @"ClearCaches": @YES,
         @"AllowLocalNetworks": @YES,
+        SCBlockAppsForAllUsersKey: @YES,
 
         @"EnableErrorReporting": @NO,
 
@@ -309,7 +310,7 @@ static BOOL SCSettingsProtectedHoursAreValid(id candidate) {
     NSArray<NSString *> *booleanKeys = @[
         @"ActiveBlockAsWhitelist", @"BlockIsRunning", @"TamperingDetected",
         @"EvaluateCommonSubdomains", @"IncludeLinkedDomains", @"BlockSoundShouldPlay",
-        @"ClearCaches", @"AllowLocalNetworks", @"EnableErrorReporting",
+        @"ClearCaches", @"AllowLocalNetworks", SCBlockAppsForAllUsersKey, @"EnableErrorReporting",
         @"DebugBlockingDisabled", @"IsTestBlock"
     ];
     for (NSString *key in booleanKeys) {
