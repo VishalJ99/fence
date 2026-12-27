@@ -1730,7 +1730,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
             } else {
                 NSInteger delta = (NSInteger)round((current.y - point.y) * 1440 / column.timelineHeight / kSnapMinutes) * (NSInteger)kSnapMinutes;
                 preview = [self schedulesByTransformingSelection:mode delta:delta from:source];
-                if (preview) [self displaySchedules:preview];
+                [self displaySchedules:preview ?: self.schedules];
             }
         } else {
             if (!marquee) {
@@ -1772,7 +1772,7 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
     self.accumulatedMagnification += event.magnification;
     NSInteger delta = (NSInteger)round(self.accumulatedMagnification * 120 / kSnapMinutes) * (NSInteger)kSnapMinutes;
     NSDictionary *preview = [self schedulesByTransformingSelection:@"pinch" delta:delta from:self.magnifyStartSchedules];
-    if (preview) [self displaySchedules:preview];
+    [self displaySchedules:preview ?: self.schedules];
     if (event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseNone) {
         [self applySelectionSchedules:preview deleting:NO];
         self.magnifyStartSchedules = nil;
