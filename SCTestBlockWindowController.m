@@ -335,21 +335,21 @@ typedef NS_ENUM(NSInteger, SCTestBlockState) {
     CGFloat padding = 20;
 
     // Title
-    NSTextField* titleLabel = [self createLabelWithText:@"Test Complete!" fontSize:24 bold:YES];
+    NSTextField* titleLabel = [self createLabelWithText:@"Test ended" fontSize:24 bold:YES];
     titleLabel.frame = NSMakeRect(padding, y, width - 2*padding, 32);
     titleLabel.alignment = NSTextAlignmentCenter;
     [self.completeView addSubview:titleLabel];
     y -= 60;
 
-    // Success message
-    self.successLabel = [self createLabelWithText:@"Blocking worked correctly!" fontSize:16 bold:NO];
+    // Stopping a test does not prove that each rule worked.
+    self.successLabel = [self createLabelWithText:@"Were your sites and apps blocked?" fontSize:16 bold:NO];
     self.successLabel.frame = NSMakeRect(padding, y, width - 2*padding, 24);
     self.successLabel.alignment = NSTextAlignmentCenter;
     [self.completeView addSubview:self.successLabel];
     y -= 40;
 
     // Description
-    NSTextField* descLabel = [self createLabelWithText:@"The sites and apps you added were\nsuccessfully blocked during the test." fontSize:14 bold:NO];
+    NSTextField* descLabel = [self createLabelWithText:@"If anything stayed available, check your list\nand try again before committing." fontSize:14 bold:NO];
     descLabel.textColor = [NSColor secondaryLabelColor];
     descLabel.frame = NSMakeRect(padding, y - 20, width - 2*padding, 50);
     descLabel.alignment = NSTextAlignmentCenter;
