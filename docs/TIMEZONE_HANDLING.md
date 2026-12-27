@@ -68,7 +68,9 @@ The helper saves an accepted timezone at once, even while a block is running:
 | As above, but free time begins in the new timezone before the running block's end | The block ends when local free time begins. |
 
 Saving a stricter calendar while a block is carried on this way adds the new
-local restrictions to it and keeps its approved end.
+local restrictions to it and keeps its approved end. If this would keep
+a new item blocked past its chosen end, the calendar explains the conflict
+and keeps the edit open for adjustment or retry.
 
 Timed breaks keep their absolute end. Protected Hours are evaluated in the new
 timezone as soon as it is saved.

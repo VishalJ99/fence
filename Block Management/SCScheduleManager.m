@@ -1890,7 +1890,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
             NSString *stage = [result[@"failed_stage"] isKindOfClass:[NSString class]]
                 ? result[@"failed_stage"] : @"transport";
             if (!rootStored) {
-                if ([stage isEqual:@"other_account"]) {
+                if ([stage isEqual:@"schedule_conflict"]) {
                     finish(NO, error);
                     return;
                 }

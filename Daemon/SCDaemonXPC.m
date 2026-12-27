@@ -197,6 +197,28 @@ static NSError *SCImmediateBlockConflict(NSDictionary *previous, NSDictionary *p
     }];
 }
 
+// One active block has one end. Before appending targets during a timezone
+// handover, check that they can stay until that end or the first local gap.
+static BOOL SCTravelWouldOverrunWindow(NSDictionary *commitment, NSDictionary *desired,
+                                      NSDate *activeEnd, NSArray *activeEntries) {
+    NSDate *boundary = desired[@"approvedEndDate"];
+    if ([boundary compare:activeEnd] != NSOrderedAscending) return NO;
+    NSMutableSet *additions = [NSMutableSet setWithArray:desired[@"blocklist"]];
+    [additions minusSet:[NSSet setWithArray:activeEntries]];
+    if (!additions.count) return NO;
+
+    NSArray *records = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:boundary
+        commitments:@[commitment] calendar:SCDaemonRecurringCalendar(commitment)];
+    for (NSDictionary *next in records) {
+        NSDate *start = next[@"approvedStartDate"];
+        if ([start compare:boundary] == NSOrderedAscending) continue;
+        if (![start isEqual:boundary] || [start compare:activeEnd] != NSOrderedAscending) break;
+        if (![additions isSubsetOfSet:[NSSet setWithArray:next[@"blocklist"]]]) return YES;
+        boundary = next[@"approvedEndDate"];
+    }
+    return NO;
+}
+
 static BOOL SCDaemonWeekKeyIsValid(id value) {
     if (![value isKindOfClass:[NSString class]] || [value length] != 10) return NO;
     NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
@@ -2755,7 +2777,6 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
             BOOL coupleActive = ownsActive && desired != nil &&
                 [activeEnd isKindOfClass:[NSDate class]] && [activeEnd compare:now] == NSOrderedDescending;
             resultError = SCImmediateBlockConflict(commitment, updated);
-            if (resultError) result[@"failed_stage"] = @"other_account";
             BOOL unchangedTargets = NO;
             if (coupleActive) {
                 // A block carried over a timezone change is not the current
@@ -2770,6 +2791,17 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                     [current[@"blocklist"] isEqual:desired[@"blocklist"]] &&
                     [current[@"blocklist"] isEqual:[settings valueForKey:@"ActiveBlocklist"]];
             }
+            if (heldOver && SCTravelWouldOverrunWindow(updated, desired, activeEnd, [settings valueForKey:@"ActiveBlocklist"])) {
+                NSDateFormatter *clock = [NSDateFormatter new];
+                clock.timeZone = SCDaemonRecurringCalendar(updated).timeZone;
+                clock.dateFormat = @"EEE h:mma z";
+                NSString *message = [NSString stringWithFormat:
+                    @"Your previous time zone’s block runs until %@. Saving now would keep new items blocked past the time you chose. Your draft is still open. Adjust the hours or try again after that block ends.",
+                    [clock stringFromDate:activeEnd]];
+                resultError = [NSError errorWithDomain:kSelfControlErrorDomain code:409
+                    userInfo:@{NSLocalizedDescriptionKey: message}];
+            }
+            if (resultError) result[@"failed_stage"] = @"schedule_conflict";
             NSDate *coupledEnd = heldOver ? activeEnd : desired[@"approvedEndDate"];
             if (activeRecurring && !ownsActive) {
                 resultError = [SCErr errorWithCode:403 subDescription:@"The active recurring commitment changed"];

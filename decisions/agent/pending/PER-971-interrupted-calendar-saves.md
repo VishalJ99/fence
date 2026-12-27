@@ -30,3 +30,19 @@ sees the items they chose and a warning that some may not yet be blocked.
 This applies only to the existing physical_apply result with both
 settings_persisted and active_verified true. Storage failures, authorization
 failures and weaker changes remain failures. No new fields are stored.
+
+## Shorter windows during a timezone handover
+
+PER-971 · Review requested on 27 December 2026
+
+The approved PER-444 travel amendment preserves an existing block until
+its original end or the start of local free time. The helper has one
+active end. Adding a site at 14:10 for 14:00–15:00 could therefore keep
+it blocked until 18:00 despite the new calendar showing 15:00.
+
+Keep the edit open if a newly applied target would outlast its selected
+window. Explain the running end before changing either record. A genuine
+gap in the destination schedule still releases the block, and a restriction
+that lasts through turnover can be saved. This avoids persisting a second
+set of deadlines. A dismissed or closed draft is not a queued change.
+See the PER-971 logbook for the controls and replay.
