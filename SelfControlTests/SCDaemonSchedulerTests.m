@@ -919,6 +919,28 @@ static NSDictionary<NSString *, id> *SCSchedulerTestRecurringCommitment(uid_t ow
     XCTAssertEqualObjects(reconciledID, SCSchedulerTestScheduleID1);
 }
 
+- (void)testRecurringBlockStartsIfOwnerSwitchedAccountsBeforeTheWindow {
+    NSDate *start = [self dateWithYear:2026 month:7 day:13 hour:9 minute:0];
+    NSMutableDictionary *state = [self idleStateAtDate:[start dateByAddingTimeInterval:-300] approvedSchedules:@{}];
+    state[@"console_uid"] = @502;
+    state[@"approved_recurring_commitments"] = @{SCSchedulerTestCommitmentID: [self calendarCommitmentAtDate:start]};
+    __block NSNumber *owner = nil;
+    SCDaemonScheduler *scheduler = [[SCDaemonScheduler alloc]
+        initWithStateProvider:^NSDictionary *{ return state; }
+        reconcileHandler:^(NSString *scheduleID, NSDictionary *record, void (^done)(NSError *)) {
+            owner = record[@"controllingUID"];
+            done(nil);
+        } endHandler:^(void (^done)(NSError *)) {
+            XCTFail(@"No block was running");
+            done(nil);
+        } anomalyHandler:nil];
+    [self evaluateScheduler:scheduler trigger:@"session_change"];
+    XCTAssertNil(owner);
+    state[@"now"] = start;
+    [self evaluateScheduler:scheduler trigger:@"timer"];
+    XCTAssertEqualObjects(owner, @501);
+}
+
 - (void)testSessionChangeImmediatelySelectsTheNewConsoleOwnersSchedule {
     NSDate *now = [NSDate dateWithTimeIntervalSince1970:1700000030];
     NSDictionary *owner502Record = SCSchedulerTestV2Record(

@@ -230,12 +230,7 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
 @property (nonatomic, copy) NSString *pendingTrigger;
 @property (nonatomic) NSMutableArray *currentCompletions;
 @property (nonatomic) NSMutableArray *pendingCompletions;
-- (void)armBoundaryAfterDate:(NSDate *)now
-                      records:(NSArray<NSDictionary<NSString *, id> *> *)records
-                        state:(NSDictionary<NSString *, id> *)state
-                   commitment:(nullable NSDictionary<NSString *, id> *)commitment
-                  activeBreak:(nullable NSDictionary<NSString *, id> *)activeBreak
-                     calendar:(NSCalendar *)calendar;
+- (void)armBoundary:(nullable NSDate *)next;
 @end
 
 @implementation SCDaemonScheduler
@@ -767,6 +762,11 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
     return [allowed containsObject:trigger] ? trigger : @"periodic";
 }
 
+static NSDate *SCEarlierBoundary(NSDate *a, NSDate *b) {
+    if (!a || !b) return a ?: b;
+    return [a earlierDate:b];
+}
+
 - (void)performEvaluationForTrigger:(NSString *)trigger {
     self.evaluationInFlight = YES;
     NSDictionary *state = self.stateProvider ? self.stateProvider() : @{};
@@ -786,51 +786,43 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
         [source isEqualToString:SCDaemonActiveBlockSourceSchedulerRecurring];
     uid_t consoleUID = [state[@"console_uid"] unsignedIntValue];
     uid_t activeOwnerUID = [state[@"active_owner_uid"] unsignedIntValue];
-    // A fast-user switch must never make another console user's empty desired
-    // set tear down a still-valid scheduled block. Finish the active owner's
-    // policy first; once it ends, a fresh evaluation selects the console user.
-    uid_t selectedOwner = blockRunning && schedulerOwnsActive && activeOwnerUID != 0
-        ? activeOwnerUID : (consoleUID != 0 ? consoleUID : activeOwnerUID);
+    // Keep a running policy with its owner. When idle, prefer the console
+    // account, but a switch must not hide another account's scheduled start.
+    BOOL pinned = blockRunning && schedulerOwnsActive && activeOwnerUID != 0;
+    uid_t selectedOwner = pinned ? activeOwnerUID : (consoleUID ?: activeOwnerUID);
     NSDate *now = [state[@"now"] isKindOfClass:[NSDate class]] ? state[@"now"] : [NSDate date];
-    NSArray *absoluteRecords = [SCDaemonScheduler
-        validScheduleRecordsFromApprovedSchedules:state[@"approved_schedules"]
-                                           ownerUID:selectedOwner];
-    NSArray *recurringCommitments = [SCDaemonScheduler
-        validRecurringCommitmentsFromValue:state[@"approved_recurring_commitments"]
-                                  ownerUID:selectedOwner];
-    NSDictionary *recurringCommitment = recurringCommitments.firstObject;
-    NSCalendar *calendar = [SCDaemonScheduler calendarForRecurringCommitment:recurringCommitment
-                                                            fallbackTimeZone:NSTimeZone.localTimeZone];
-    NSArray *recurringRecords = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:now
-                                                                         commitments:recurringCommitments
-                                                                             calendar:calendar];
-    NSMutableArray *allRecords = [absoluteRecords mutableCopy];
-    [allRecords addObjectsFromArray:recurringRecords];
-    NSDictionary *activeBreak = [SCDaemonScheduler activeBreakAtDate:now
-                                                               value:state[@"active_schedule_breaks"]
-                                                            ownerUID:selectedOwner
-                                                          commitment:recurringCommitment];
-    BOOL protectedHoursActive = recurringCommitment != nil &&
-        [SCDaemonScheduler protectedHoursAreActiveAtDate:now
-                                               commitment:recurringCommitment
-                                                  calendar:calendar];
-    NSArray *effectiveRecords = allRecords;
-    if (activeBreak != nil && !protectedHoursActive) {
-        NSPredicate *notRecurring = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *record,
-                                                                          NSDictionary *bindings) {
-            return ![record[SCDaemonSchedulerRecurringMarkerKey] boolValue];
-        }];
-        effectiveRecords = [allRecords filteredArrayUsingPredicate:notRecurring];
-    }
-    NSDictionary *desired = [SCDaemonScheduler desiredScheduleRecordAtDate:now records:effectiveRecords];
-    BOOL activeMatches = desired != nil && [SCDaemonScheduler activeState:state matchesRecord:desired];
+    NSArray *absolute = [SCDaemonScheduler validScheduleRecordsFromApprovedSchedules:state[@"approved_schedules"]
+                                                                           ownerUID:selectedOwner];
+    NSDate *next = [SCDaemonScheduler nextBoundaryAfterDate:now records:absolute];
+    NSDate *activeEnd = [state[@"block_end_date"] isKindOfClass:[NSDate class]] ? state[@"block_end_date"] : nil;
+    if ([activeEnd compare:now] == NSOrderedDescending) next = SCEarlierBoundary(next, activeEnd);
 
-    [self armBoundaryAfterDate:now
-                       records:allRecords
-                         state:state
-                    commitment:recurringCommitment
-                   activeBreak:activeBreak
-                      calendar:calendar];
+    NSMutableArray *preferred = [absolute mutableCopy];
+    NSMutableArray *others = [NSMutableArray array];
+    NSArray *commitments = [SCDaemonScheduler validRecurringCommitmentsFromValue:state[@"approved_recurring_commitments"]
+                                                                     ownerUID:0];
+    for (NSDictionary *commitment in commitments) {
+        uid_t owner = [commitment[@"controllingUID"] unsignedIntValue];
+        NSCalendar *calendar = [SCDaemonScheduler calendarForRecurringCommitment:commitment
+                                                               fallbackTimeZone:NSTimeZone.localTimeZone];
+        NSArray *records = [SCDaemonScheduler recurringOccurrenceRecordsAtDate:now
+            commitments:@[commitment] calendar:calendar];
+        next = SCEarlierBoundary(next, [SCDaemonScheduler nextBoundaryAfterDate:now records:records]);
+        NSDictionary *pause = [SCDaemonScheduler activeBreakAtDate:now value:state[@"active_schedule_breaks"]
+            ownerUID:owner commitment:commitment];
+        next = SCEarlierBoundary(next, [SCDaemonScheduler nextProtectedHoursBoundaryAfterDate:now
+            commitment:commitment calendar:calendar]);
+        if (pause) {
+            next = SCEarlierBoundary(next, pause[@"endsAt"]);
+            if (![SCDaemonScheduler protectedHoursAreActiveAtDate:now commitment:commitment calendar:calendar]) continue;
+        }
+        NSDictionary *candidate = [SCDaemonScheduler desiredScheduleRecordAtDate:now records:records];
+        if (candidate) [(owner == selectedOwner ? preferred : others) addObject:candidate];
+    }
+    NSDictionary *desired = [SCDaemonScheduler desiredScheduleRecordAtDate:now records:preferred];
+    if (!desired && !pinned) desired = [SCDaemonScheduler desiredScheduleRecordAtDate:now records:others];
+    BOOL activeMatches = desired != nil && [SCDaemonScheduler activeState:state matchesRecord:desired];
+    [self armBoundary:next];
     if (activeMatches || (!blockRunning && desired == nil)) {
         [self finishEvaluation:@{@"status": @"verified", @"stage": @"none", @"trigger": trigger}];
         return;
@@ -845,8 +837,6 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
     // A policy replacement needs a staged PF/hosts/AppBlocker primitive. Keep
     // the currently enforced schedule until its approved end instead of
     // weakening enforcement with remove-then-add during a V2 mutation.
-    NSDate *activeEnd = [state[@"block_end_date"] isKindOfClass:[NSDate class]]
-        ? state[@"block_end_date"] : nil;
     BOOL recurringApprovedEndReached = [source isEqualToString:SCDaemonActiveBlockSourceSchedulerRecurring] &&
         activeEnd != nil && [activeEnd compare:now] != NSOrderedDescending;
     if (blockRunning && schedulerOwnsActive && desired != nil && !recurringApprovedEndReached) {
@@ -865,11 +855,8 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
                     return;
                 }
                 if (desired == nil) {
-                    if (consoleUID != 0 && consoleUID != selectedOwner) {
-                        // The previous evaluation deliberately finished the
-                        // old active owner's schedule after a fast-user
-                        // switch. Immediately run once more for the current
-                        // console user rather than waiting for the backstop.
+                    if (others.count || (consoleUID != 0 && consoleUID != selectedOwner)) {
+                        // An already-due policy must not wait for the minute backstop.
                         weakSelf.evaluationPending = YES;
                         weakSelf.pendingTrigger = @"session_change";
                     }
@@ -904,25 +891,7 @@ static BOOL SCDaemonSchedulerRecurringCommitmentIsValid(NSString *commitmentID,
     });
 }
 
-- (void)armBoundaryAfterDate:(NSDate *)now
-                      records:(NSArray<NSDictionary<NSString *, id> *> *)records
-                        state:(NSDictionary<NSString *, id> *)state
-                   commitment:(NSDictionary<NSString *, id> *)commitment
-                  activeBreak:(NSDictionary<NSString *, id> *)activeBreak
-                     calendar:(NSCalendar *)calendar {
-    NSDate *next = [SCDaemonScheduler nextBoundaryAfterDate:now records:records];
-    NSDate *activeEnd = [state[@"block_end_date"] isKindOfClass:[NSDate class]] ? state[@"block_end_date"] : nil;
-    if (activeEnd != nil && [activeEnd compare:now] == NSOrderedDescending &&
-        (next == nil || [activeEnd compare:next] == NSOrderedAscending)) next = activeEnd;
-    NSDate *breakEnd = [activeBreak[@"endsAt"] isKindOfClass:[NSDate class]] ? activeBreak[@"endsAt"] : nil;
-    if (breakEnd != nil && [breakEnd compare:now] == NSOrderedDescending &&
-        (next == nil || [breakEnd compare:next] == NSOrderedAscending)) next = breakEnd;
-    NSDate *protectedBoundary = [SCDaemonScheduler nextProtectedHoursBoundaryAfterDate:now
-                                                                            commitment:commitment
-                                                                               calendar:calendar];
-    if (protectedBoundary != nil &&
-        (next == nil || [protectedBoundary compare:next] == NSOrderedAscending)) next = protectedBoundary;
-
+- (void)armBoundary:(NSDate *)next {
     if (self.boundaryTimer != nil) {
         dispatch_source_cancel(self.boundaryTimer);
         self.boundaryTimer = nil;
