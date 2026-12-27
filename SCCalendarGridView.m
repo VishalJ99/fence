@@ -928,98 +928,28 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 
     if (blocks.count == 0) return blocks;
 
-    // Step 2: Sweep-line algorithm to compute maxOverlap for each block
-    [self computeMaxOverlapForBlocks:blocks];
-
-    // Step 3: Greedy packing to assign lane slots
-    [self assignLaneSlotsUsingGreedyPacking:blocks];
-
+    // Assign the first free lane in start-time order. Every connected group
+    // must share one width, even when different windows overlap at each end.
+    [blocks sortUsingDescriptors:@[
+        [NSSortDescriptor sortDescriptorWithKey:@"startMinutes" ascending:YES],
+        [NSSortDescriptor sortDescriptorWithKey:@"bundleDisplayOrder" ascending:YES]
+    ]];
+    NSUInteger next = 0;
+    while (next < blocks.count) {
+        NSUInteger first = next;
+        NSInteger groupEnd = blocks[first].endMinutes;
+        NSMutableArray<NSNumber *> *laneEnds = [NSMutableArray array];
+        do {
+            SCBlockLayoutInfo *block = blocks[next++];
+            NSUInteger lane = 0;
+            while (lane < laneEnds.count && laneEnds[lane].integerValue > block.startMinutes) lane++;
+            laneEnds[lane] = @(block.endMinutes);
+            block.laneSlot = lane;
+            groupEnd = MAX(groupEnd, block.endMinutes);
+        } while (next < blocks.count && blocks[next].startMinutes < groupEnd);
+        for (NSUInteger i = first; i < next; i++) blocks[i].maxOverlap = laneEnds.count;
+    }
     return blocks;
-}
-
-/// Sweep-line algorithm to compute maxOverlap for each block
-- (void)computeMaxOverlapForBlocks:(NSMutableArray<SCBlockLayoutInfo *> *)blocks {
-    // Build sweep events
-    NSMutableArray *events = [NSMutableArray array];
-    for (SCBlockLayoutInfo *block in blocks) {
-        [events addObject:@{@"time": @(block.startMinutes), @"type": @(0), @"block": block}];  // 0 = START
-        [events addObject:@{@"time": @(block.endMinutes), @"type": @(1), @"block": block}];    // 1 = END
-    }
-
-    // Sort: by time, then END (1) before START (0) at same time
-    // This ensures adjacent blocks (one ends when another starts) don't count as overlapping
-    [events sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-        NSComparisonResult timeCompare = [a[@"time"] compare:b[@"time"]];
-        if (timeCompare != NSOrderedSame) return timeCompare;
-        // END (1) before START (0) at same time
-        return [b[@"type"] compare:a[@"type"]];
-    }];
-
-    // Sweep through events
-    NSMutableSet<SCBlockLayoutInfo *> *activeBlocks = [NSMutableSet set];
-
-    for (NSDictionary *event in events) {
-        SCBlockLayoutInfo *block = event[@"block"];
-        NSInteger type = [event[@"type"] integerValue];
-
-        if (type == 0) {  // START
-            [activeBlocks addObject:block];
-            NSInteger overlapCount = activeBlocks.count;
-            // Update maxOverlap for all currently active blocks
-            for (SCBlockLayoutInfo *active in activeBlocks) {
-                if (active.maxOverlap < overlapCount) {
-                    active.maxOverlap = overlapCount;
-                }
-            }
-        } else {  // END
-            [activeBlocks removeObject:block];
-        }
-    }
-}
-
-/// Greedy packing algorithm to assign lane slots respecting displayOrder
-- (void)assignLaneSlotsUsingGreedyPacking:(NSMutableArray<SCBlockLayoutInfo *> *)blocks {
-    // Sort blocks by displayOrder (primary), then startMinutes (secondary)
-    NSArray *sortedBlocks = [blocks sortedArrayUsingComparator:^NSComparisonResult(SCBlockLayoutInfo *a, SCBlockLayoutInfo *b) {
-        if (a.bundleDisplayOrder != b.bundleDisplayOrder) {
-            return a.bundleDisplayOrder < b.bundleDisplayOrder ? NSOrderedAscending : NSOrderedDescending;
-        }
-        if (a.startMinutes != b.startMinutes) {
-            return a.startMinutes < b.startMinutes ? NSOrderedAscending : NSOrderedDescending;
-        }
-        return NSOrderedSame;
-    }];
-
-    // Each lane is a list of blocks that don't overlap
-    NSMutableArray<NSMutableArray<SCBlockLayoutInfo *> *> *lanes = [NSMutableArray array];
-
-    for (SCBlockLayoutInfo *block in sortedBlocks) {
-        NSInteger assignedLane = -1;
-
-        // Try to fit into existing lanes
-        for (NSInteger i = 0; i < lanes.count; i++) {
-            BOOL overlapsAny = NO;
-            for (SCBlockLayoutInfo *placed in lanes[i]) {
-                // Check time overlap: a.start < b.end && b.start < a.end
-                if (block.startMinutes < placed.endMinutes && placed.startMinutes < block.endMinutes) {
-                    overlapsAny = YES;
-                    break;
-                }
-            }
-            if (!overlapsAny) {
-                [lanes[i] addObject:block];
-                block.laneSlot = i;
-                assignedLane = i;
-                break;
-            }
-        }
-
-        // Create new lane if needed
-        if (assignedLane == -1) {
-            [lanes addObject:[NSMutableArray arrayWithObject:block]];
-            block.laneSlot = lanes.count - 1;
-        }
-    }
 }
 
 @end
