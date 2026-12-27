@@ -3233,19 +3233,36 @@ static NSSet<NSString *> *SCStatusItems(NSArray *entries, BOOL includeCommonSubd
     return items;
 }
 
-// The common part of a whole-host rule and a port rule is the port.
-// Keeping the narrower entry lets the broad row report partial coverage.
+static BOOL SCNetworkContainsAddress(SCBlockEntry *network, SCBlockEntry *target) {
+    if (!target.hostname.length || (target.maskLen && target.maskLen < network.maskLen)) return NO;
+    if (network.port && target.port && network.port != target.port) return NO;
+    int family = network.hostname.isValidIPv4Address ? AF_INET : AF_INET6;
+    uint8_t base[16], address[16];
+    if (inet_pton(family, network.hostname.UTF8String, base) != 1 ||
+        inet_pton(family, target.hostname.UTF8String, address) != 1) return NO;
+    NSInteger bytes = network.maskLen / 8, bits = network.maskLen % 8;
+    if (memcmp(base, address, bytes)) return NO;
+    return !bits || (base[bytes] >> (8 - bits)) == (address[bytes] >> (8 - bits));
+}
+
+// Keep the narrower host, network or port so a broad row reports partial coverage.
 static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
     NSMutableSet *matches = [items mutableCopy];
     [matches intersectSet:rules];
     for (NSString *value in [items setByAddingObjectsFromSet:rules]) {
-        if (![value containsString:@":"] || [value hasPrefix:@"app:"]) continue;
+        if ([value hasPrefix:@"app:"] || (![value containsString:@":"] && ![value containsString:@"/"])) continue;
         SCBlockEntry *entry = [SCBlockEntry entryFromString:value];
-        if (!entry.port) continue;
         NSSet *other = [items containsObject:value] ? rules : items;
-        if ([other containsObject:entry.hostname] ||
-            [other containsObject:[NSString stringWithFormat:@"*:%ld", (long)entry.port]]) {
+        if (entry.port && ((!entry.maskLen && [other containsObject:entry.hostname]) ||
+            [other containsObject:[NSString stringWithFormat:@"*:%ld", (long)entry.port]])) {
             [matches addObject:value];
+        }
+        if (!entry.maskLen) continue;
+        for (NSString *candidate in other) {
+            SCBlockEntry *target = [SCBlockEntry entryFromString:candidate];
+            if (!SCNetworkContainsAddress(entry, target)) continue;
+            [matches addObject:entry.port && !target.port
+                ? [NSString stringWithFormat:@"%@:%ld", candidate, (long)entry.port] : candidate];
         }
     }
     return matches;
