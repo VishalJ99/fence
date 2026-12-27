@@ -185,6 +185,11 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 
     // Only show bundle status pills when committed (like week schedule window).
     if (manager.isCommitted) {
+        NSString *city = manager.scheduleZoneNameIfDifferent;
+        if (city) {
+            NSString *clock = [NSString stringWithFormat:@"Fence uses %@ time", city];
+            [menu addItemWithTitle:clock action:nil keyEquivalent:@""].enabled = NO;
+        }
         BOOL breakSuspendsEnforcement = manager.hasActiveTimedBreak &&
             !manager.protectedHoursActiveNow;
         if (manager.hasActiveTimedBreak) {

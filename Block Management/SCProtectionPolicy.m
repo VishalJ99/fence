@@ -49,8 +49,9 @@ NSInteger SCReconcileBreakCredits(NSInteger allowance,
                                   NSDate **resolvedResetDay,
                                   BOOL *didReset) {
     NSInteger clampedAllowance = SCClampBreakCreditAllowance(allowance);
+    // A westbound trip can repeat a date. Only a new day earns another allowance.
     BOOL reset = forceReset || lastResetDay == nil ||
-        ![calendar isDate:lastResetDay inSameDayAsDate:date];
+        [calendar compareDate:lastResetDay toDate:date toUnitGranularity:NSCalendarUnitDay] == NSOrderedAscending;
     NSDate *day = [calendar startOfDayForDate:(reset ? date : lastResetDay)];
     if (resolvedResetDay != NULL) *resolvedResetDay = day;
     if (didReset != NULL) *didReset = reset;

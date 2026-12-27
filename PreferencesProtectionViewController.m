@@ -344,7 +344,7 @@
     self.creditConstraintLabel.stringValue = canStrictify
         ? @"You can only reduce this allowance during the commitment."
         : (settingsLocked ? @"Locked until you end the current commitment."
-                          : @"Credits refill at local midnight and when a new commitment starts.");
+                          : @"Credits refill at the start of each new local day and commitment.");
 
     NSInteger emergencyWaitMinutes = manager.emergencyUnlockWaitMinutes;
     self.emergencyWaitField.integerValue = emergencyWaitMinutes;
@@ -362,6 +362,9 @@
         : (settingsLocked ? @"Locked until you end the current commitment."
                           : @"The full-screen attention check must remain foreground and focused.");
 
+    NSString *city = manager.scheduleZoneNameIfDifferent;
+    self.protectedHoursToggle.title = city
+        ? [NSString stringWithFormat:@"Enable Protected Hours (%@ time)", city] : @"Enable Protected Hours";
     self.protectedHoursToggle.state = manager.protectedHoursEnabled
         ? NSControlStateValueOn : NSControlStateValueOff;
     self.protectedStartPicker.dateValue = [self dateForMinuteOfDay:manager.protectedHoursStartMinute];

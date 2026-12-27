@@ -902,7 +902,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     NSDate *now = NSDate.date;
     NSTimeZone *zone = self.calendarGridView.displayTimeZone;
     NSTimeZone *mac = NSTimeZone.localTimeZone;
-    self.timeZoneNotice.hidden = !zone || [zone secondsFromGMTForDate:now] == [mac secondsFromGMTForDate:now];
+    NSString *city = SCScheduleManager.sharedManager.scheduleZoneNameIfDifferent;
+    self.timeZoneNotice.hidden = !city;
     if (self.timeZoneNotice.hidden) return;
 
     NSDateFormatter *clock = [NSDateFormatter new];
@@ -919,7 +920,6 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             hint = @"  ·  Connect to Wi-Fi to update.";
         }
     }
-    NSString *city = [zone.name.lastPathComponent stringByReplacingOccurrencesOfString:@"_" withString:@" "];
     self.timeZoneNotice.stringValue = [NSString stringWithFormat:@"%@ %@ time (%@)  ·  Mac %@%@",
         self.scheduleEditBaseline ? @"Edits use" : @"Fence uses", city, scheduleTime, [clock stringFromDate:now], hint];
 }

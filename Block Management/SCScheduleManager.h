@@ -132,6 +132,8 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 @property (nonatomic, readonly) BOOL isRecurringCommitmentLockActive;
 @property (nonatomic, readonly, nullable) NSDate *recurringCommitmentLockEndDate;
 @property (nonatomic, readonly) NSString *recurringTimeZoneIdentifier;
+/// The schedule's reference city, only when its clock differs from the Mac's.
+@property (nonatomic, readonly, nullable) NSString *scheduleZoneNameIfDifferent;
 @property (nonatomic, readonly) BOOL recurringCommitmentFollowsLocationTimeZone;
 
 /// Applies a location-derived named timezone to a root commitment that opted

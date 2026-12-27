@@ -2352,6 +2352,24 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
                       daemonProtocolVersion:SCDaemonProtocolVersionCurrent];
 }
 
+- (void)storeUpdatedCommitment:(NSDictionary *)updated {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *previous = self.recurringCommitmentDictionary;
+    NSDate *refillDay = [defaults objectForKey:kBreakCreditsLastResetDayKey];
+    NSTimeZone *destination = [NSTimeZone timeZoneWithName:updated[@"timeZoneIdentifier"]];
+    if (refillDay && destination && [previous[@"generation"] isEqual:updated[@"generation"]] &&
+        ![previous[@"timeZoneIdentifier"] isEqual:destination.name]) {
+        // A refill belongs to a local calendar date. New York midnight is still
+        // the previous evening in California and must not grant a second credit.
+        NSCalendar *calendar = self.recurringCalendar;
+        NSDateComponents *day = [calendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay
+                                            fromDate:refillDay];
+        calendar.timeZone = destination;
+        [defaults setObject:[calendar dateFromComponents:day] forKey:kBreakCreditsLastResetDayKey];
+    }
+    [defaults setObject:updated forKey:kRecurringCommitmentKey];
+}
+
 - (BOOL)applyRecurringRuntimeState:(NSDictionary<NSString *, id> *)state
              daemonProtocolVersion:(NSInteger)protocolVersion {
     if (![state isKindOfClass:[NSDictionary class]] ||
@@ -2446,7 +2464,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     }
     SCProtectedHoursRange range = SCNormalizeProtectedHoursRange(
         protectedStart.integerValue, protectedEnd.integerValue);
-    [defaults setObject:[localCommitment copy] forKey:kRecurringCommitmentKey];
+    [self storeUpdatedCommitment:localCommitment];
     [defaults setBool:protectedEnabled.boolValue forKey:kProtectedHoursEnabledKey];
     [defaults setInteger:range.startMinute forKey:kProtectedHoursStartMinuteKey];
     [defaults setInteger:range.endMinute forKey:kProtectedHoursEndMinuteKey];
@@ -2521,6 +2539,14 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
         ? identifier : NSTimeZone.localTimeZone.name;
 }
 
+- (NSString *)scheduleZoneNameIfDifferent {
+    if (!self.hasRecurringCommitment) return nil;
+    NSDate *now = NSDate.date;
+    NSTimeZone *zone = [NSTimeZone timeZoneWithName:self.recurringTimeZoneIdentifier];
+    if ([zone secondsFromGMTForDate:now] == [NSTimeZone.localTimeZone secondsFromGMTForDate:now]) return nil;
+    return [zone.name.lastPathComponent stringByReplacingOccurrencesOfString:@"_" withString:@" "];
+}
+
 - (BOOL)recurringCommitmentFollowsLocationTimeZone {
     return [self.recurringCommitmentDictionary[@"followsLocationTimeZone"] boolValue];
 }
@@ -2559,12 +2585,13 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
             BOOL persisted = [result[@"store_persisted"] boolValue] &&
                 [result[@"post_write_match"] boolValue] &&
                 [result[@"time_zone_identifier"] isEqual:timeZone.name];
-            if (persisted) {
-                NSMutableDictionary *updated = [commitment mutableCopy];
+            // End or a stricter save may have completed while the location reply was in flight.
+            NSDictionary *current = self.recurringCommitmentDictionary;
+            if (persisted && [current[@"generation"] isEqual:commitment[@"generation"]]) {
+                NSMutableDictionary *updated = [current mutableCopy];
                 updated[@"timeZoneIdentifier"] = timeZone.name;
-                NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-                [defaults setObject:[updated copy] forKey:kRecurringCommitmentKey];
-                [defaults synchronize];
+                [self storeUpdatedCommitment:updated];
+                [NSUserDefaults.standardUserDefaults synchronize];
                 [self reconcileBreakCreditsForDate:[NSDate date] forceReset:NO];
                 [self postChangeNotification];
             }
