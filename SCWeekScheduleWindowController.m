@@ -478,9 +478,13 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         alert.alertStyle = NSAlertStyleWarning;
         alert.messageText = @"Current block update was not verified";
         if ([notification.userInfo[@"recurringBundleUpdate"] boolValue]) {
-            alert.informativeText = [outcome isEqualToString:@"partial"]
-                ? @"The helper saved the additions, but Fence could not fully verify the update. Existing restrictions remain in place. Reopen the bundle to check its contents."
-                : @"Fence could not save these additions to your commitment. Existing restrictions remain in place. Reopen the bundle to try adding them again.";
+            if ([outcome isEqualToString:@"partial"]) {
+                alert.informativeText = @"Fence saved your additions, but couldn’t confirm that every new rule took effect. Reopen the bundle to check its contents.";
+            } else if ([notification.userInfo[SCScheduleStrictifyFailedStageKey] isEqual:@"active_apply"]) {
+                alert.informativeText = @"Some additions may already be active. Reopen the bundle and try saving the same additions again.";
+            } else {
+                alert.informativeText = @"Fence could not save these additions to your commitment. Existing restrictions remain in place. Reopen the bundle to try adding them again.";
+            }
             [alert addButtonWithTitle:@"OK"];
             [alert runModal];
             return;

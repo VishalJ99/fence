@@ -1909,7 +1909,9 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
                 finish(NO, SCRecurringCalendarUpdateError(56, stage,
                     [result[@"store_persisted"] boolValue]
                         ? @"The calendar may have been saved, but Fence could not verify its root store. Close and reopen the calendar before editing again."
-                        : @"Fence could not confirm that the calendar was saved. Its local calendar has not changed.",
+                        : ([stage isEqual:@"active_apply"] || [stage isEqual:@"persist"]
+                        ? @"Fence couldn’t verify the save. Some new restrictions may already be active. Try saving the same changes again."
+                        : @"Fence could not confirm that the calendar was saved. Its local calendar has not changed."),
                     result, NO, error));
                 return;
             }

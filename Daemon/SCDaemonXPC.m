@@ -158,6 +158,13 @@ static NSDictionary<NSString *, id> *SCDaemonValidatedRecurringSegment(id value)
     };
 }
 
+// A verified write of the active list is durable even if one of its rules
+// failed to apply. Keep that list visible and report enforcement separately.
+static BOOL SCDaemonStoredPartialAppend(NSDictionary *result) {
+    return [result[@"settings_persisted"] boolValue] && [result[@"active_verified"] boolValue] &&
+        [result[@"failed_stage"] isEqual:@"physical_apply"];
+}
+
 static NSCalendar *SCDaemonRecurringCalendar(NSDictionary<NSString *, id> *commitment) {
     return [SCDaemonScheduler calendarForRecurringCommitment:commitment
                                             fallbackTimeZone:NSTimeZone.localTimeZone];
@@ -2716,6 +2723,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
     }
 
     __block NSError *resultError = nil;
+    __block NSError *applyError = nil;
     @synchronized (SCDaemonScheduleStoreLock()) {
         NSDictionary *oldValue = [settings valueForKey:SCDaemonApprovedRecurringCommitmentsKey];
         NSDictionary *oldRecurring = [oldValue isKindOfClass:[NSDictionary class]] ? oldValue : @{};
@@ -2752,7 +2760,8 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                 [SCDaemonBlockMethods appendEntriesToActiveBlocklistWhileHoldingDaemonLock:desired[@"blocklist"]
                     matchingExistingBlocklist:activeEntries
                     resultReply:^(NSDictionary *activeResult, NSError *error) {
-                        resultError = error;
+                        if (SCDaemonStoredPartialAppend(activeResult)) applyError = error;
+                        else resultError = error;
                     }];
             }
             if (resultError == nil) {
@@ -2805,12 +2814,12 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
     result[@"post_write_match"] = @YES;
     [[SCDaemon sharedDaemon] scheduleStateDidChangeWithTrigger:@"mutation"
         completion:^(NSDictionary *schedulerResult) {
-            BOOL reconciled = [schedulerResult[@"status"] isEqual:@"verified"];
+            BOOL reconciled = !applyError && [schedulerResult[@"status"] isEqual:@"verified"];
             result[@"reconcile_succeeded"] = @(reconciled);
             result[@"outcome"] = reconciled ? @"verified" : @"stored";
-            result[@"failed_stage"] = reconciled ? @"none" : @"reconcile";
-            reply([result copy], reconciled ? nil : [SCErr errorWithCode:500
-                subDescription:@"Calendar saved but immediate enforcement did not verify"]);
+            result[@"failed_stage"] = applyError ? @"active_apply" : (reconciled ? @"none" : @"reconcile");
+            reply([result copy], reconciled ? nil : (applyError ?: [SCErr errorWithCode:500
+                subDescription:@"Calendar saved but immediate enforcement did not verify"]));
         }];
 }
 
@@ -2848,6 +2857,7 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
     }
 
     __block NSError *resultError = nil;
+    __block NSError *applyError = nil;
     __block BOOL postWriteMatch = NO;
     @synchronized (SCDaemonScheduleStoreLock()) {
         NSDictionary *oldValue = [settings valueForKey:SCDaemonApprovedRecurringCommitmentsKey];
@@ -2882,10 +2892,12 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
                         isEqual:segment[SCDaemonSchedulePolicyRevisionKey]];
                     if (!activeSegmentFound ||
                         ![segment[SCDaemonScheduleSourceBundleIDsKey] containsObject:bundleID]) break;
+                    result[@"failed_stage"] = @"active_apply";
                     [SCDaemonBlockMethods appendEntriesToActiveBlocklistWhileHoldingDaemonLock:canonicalEntries
                         matchingExistingBlocklist:segment[@"blocklist"]
                         resultReply:^(NSDictionary<NSString *, id> *activeResult, NSError *error) {
-                            resultError = error;
+                            if (SCDaemonStoredPartialAppend(activeResult)) applyError = error;
+                            else resultError = error;
                         }];
                     break;
                 }
@@ -2927,7 +2939,9 @@ static NSString *SCDaemonScheduleJobLabel(NSString *scheduleID, NSDate *startDat
     result[@"store_persisted"] = @YES;
     result[@"post_write_match"] = @(postWriteMatch);
     void (^finishReconcile)(NSDictionary *, NSError *) = ^(NSDictionary *schedulerResult, NSError *error) {
+        error = error ?: applyError;
         BOOL reconciled = error == nil && [schedulerResult[@"status"] isEqual:@"verified"];
+        result[@"failed_stage"] = applyError ? @"active_apply" : (reconciled ? @"none" : @"reconcile");
         result[@"reconcile_succeeded"] = @(reconciled);
         result[@"outcome"] = reconciled ? @"verified" : @"stored";
         reply([result copy], reconciled ? nil : (error ?: [SCErr errorWithCode:500

@@ -17,3 +17,16 @@ record alone. No additional saved keys or quit restriction are needed.
 
 The logbook and Linear replay cover interrupted Block and Allow changes,
 the Sunday boundary, a full day and an interrupted site addition.
+
+## Partial active additions
+
+When an authorized calendar or bundle Save has already persisted and
+verified the active list, a failed physical rule no longer hides the other
+additions from the editor. The helper also stores the approved recurring
+change and reports partial application. An unavailable intranet site can
+therefore remain in the locked list, ready for a later occurrence. The user
+sees the items they chose and a warning that some may not yet be blocked.
+
+This applies only to the existing physical_apply result with both
+settings_persisted and active_verified true. Storage failures, authorization
+failures and weaker changes remain failures. No new fields are stored.
