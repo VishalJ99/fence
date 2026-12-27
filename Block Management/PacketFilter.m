@@ -299,6 +299,7 @@ NSErrorDomain const SCPacketFilterErrorDomain = @"SCPacketFilterErrorDomain";
     // An app-only block intentionally has an empty PF anchor. In that case the
     // successfully-loaded main configuration is the expected physical state.
     BOOL expectsLoadedRules = [self anchorConfigurationContainsRules];
+    if (self.lastApplyError != nil) return NO;
     return !expectsLoadedRules || [PacketFilter blockFoundInPF];
 }
 
