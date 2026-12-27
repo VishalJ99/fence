@@ -417,7 +417,8 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
     [contentView addSubview:self.commitButton];
 
     // Commitment label - below the commit button
-    self.commitmentLabel = [[NSTextField alloc] initWithFrame:NSMakeRect(contentView.bounds.size.width - padding - 200, buttonY - 20, 200, 20)];
+    NSRect actions = NSUnionRect(self.extendCommitmentButton.frame, self.commitButton.frame);
+    self.commitmentLabel = [[NSTextField alloc] initWithFrame:NSMakeRect(NSMinX(actions), buttonY - 20, NSWidth(actions), 20)];
     self.commitmentLabel.alignment = NSTextAlignmentRight;
     self.commitmentLabel.font = [NSFont systemFontOfSize:11];
     self.commitmentLabel.textColor = [NSColor secondaryLabelColor];
