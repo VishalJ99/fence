@@ -183,15 +183,8 @@ static NSDictionary<NSString*, NSNumber*>* SCEmptyAppBlockerScanResult(void) {
     NSString* path = execPath;
     while (path.length > 1) {
         if ([path hasSuffix:@".app"]) {
-            // Found app bundle, read Info.plist
-            NSString* plistPath = [path stringByAppendingPathComponent:@"Contents/Info.plist"];
-            NSDictionary* info = [NSDictionary dictionaryWithContentsOfFile:plistPath];
-            NSString* bundleID = info[@"CFBundleIdentifier"];
-            // Debug: log only if this looks like a user app (not system)
-            if (bundleID && ![path hasPrefix:@"/System"] && ![path hasPrefix:@"/usr"]) {
-                // NSLog(@"AppBlocker: Path %@ -> bundleID %@", path, bundleID);
-            }
-            return bundleID;
+            // Use the same lookup as Add App for both flat and Contents layouts.
+            return [NSBundle bundleWithPath:path].bundleIdentifier;
         }
         path = [path stringByDeletingLastPathComponent];
     }

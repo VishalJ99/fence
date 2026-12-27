@@ -3230,6 +3230,24 @@ static NSSet<NSString *> *SCStatusItems(NSArray *entries, BOOL includeCommonSubd
     return items;
 }
 
+// The common part of a whole-host rule and a port rule is the port.
+// Keeping the narrower entry lets the broad row report partial coverage.
+static NSSet *SCStatusOverlap(NSSet *items, NSSet *rules) {
+    NSMutableSet *matches = [items mutableCopy];
+    [matches intersectSet:rules];
+    for (NSString *value in [items setByAddingObjectsFromSet:rules]) {
+        if (![value containsString:@":"] || [value hasPrefix:@"app:"]) continue;
+        SCBlockEntry *entry = [SCBlockEntry entryFromString:value];
+        if (!entry.port) continue;
+        NSSet *other = [items containsObject:value] ? rules : items;
+        if ([other containsObject:entry.hostname] ||
+            [other containsObject:[NSString stringWithFormat:@"*:%ld", (long)entry.port]]) {
+            [matches addObject:value];
+        }
+    }
+    return matches;
+}
+
 - (NSString *)displayStatusForBundle:(SCBlockBundle *)bundle color:(NSColor **)color {
     if (self.hasRecurringCommitment && ![self isBundleProtected:bundle.bundleID]) {
         *color = NSColor.secondaryLabelColor;
@@ -3249,17 +3267,15 @@ static NSSet<NSString *> *SCStatusItems(NSArray *entries, BOOL includeCommonSubd
     BOOL shared = NO;
     for (SCBlockBundle *other in self.recurringEnforcedBundles) {
         if (!other.enabled || [other.bundleID isEqual:bundle.bundleID]) continue;
-        NSSet *otherItems = SCStatusItems(other.entries, expand);
-        if (![items intersectsSet:otherItems]) continue;
+        NSSet *overlap = SCStatusOverlap(items, SCStatusItems(other.entries, expand));
+        if (!overlap.count) continue;
         shared = YES;
         if ([self wouldBundleBeAllowed:other.bundleID]) continue;
-        [blocked unionSet:otherItems];
+        [blocked unionSet:overlap];
         source = source ? @"other bundles" : other.name;
     }
     if (self.recurringCommitmentFollowsLocationTimeZone) {
-        NSMutableSet *actual = [SCStatusItems(self.displayedBlocklist, expand) mutableCopy];
-        [actual intersectSet:items];
-        [blocked intersectSet:items];
+        NSSet *actual = SCStatusOverlap(items, SCStatusItems(self.displayedBlocklist, expand));
         if (![actual isEqualToSet:allowed ? blocked : items]) {
             BOOL all = [items isSubsetOfSet:actual];
             *color = all ? NSColor.systemRedColor : NSColor.systemOrangeColor;
