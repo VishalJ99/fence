@@ -19,3 +19,4 @@
 - `decisions/human/PER-444-github-release-assets-trial.md` — approved 3.4.12 trial contract for publishing signed ZIP/DMG artifacts on GitHub Releases while retaining Cloudflare Pages for appcasts and the website.
 - `decisions/human/PER-444-travel-timezone-contract.md` — approved recurring-commitment timezone ownership, Location Services travel mode, privacy, failure fallback, and rollback contract.
 - `decisions/human/PER-444-macos-countdown-warning-surface.md` — approved non-activating 90-second macOS block-start and break-end warning pill contract.
+- `decisions/agent/pending/PER-971-interrupted-calendar-saves.md` — how the Mac app recovers a confirmed edit when interrupted before the reply.

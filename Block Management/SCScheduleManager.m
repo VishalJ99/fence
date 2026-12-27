@@ -2301,6 +2301,59 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     }];
 }
 
+// Quit can interrupt the reply after the helper has saved an edit. Its
+// protected profiles already contain the approved entries and blocked minutes.
+- (void)restoreProtectedEdits:(NSArray<NSDictionary *> *)profiles {
+    BOOL entriesChanged = NO, schedulesChanged = NO;
+    for (NSDictionary *profile in profiles) {
+        SCBlockBundle *bundle = [self bundleWithID:profile[@"bundleID"]];
+        if (!bundle) continue;
+        if (![bundle.entries isEqual:profile[@"entries"]]) {
+            NSUInteger count = bundle.entries.count;
+            for (NSString *entry in profile[@"entries"]) [bundle addEntry:entry];
+            entriesChanged |= bundle.entries.count != count;
+        }
+
+        BOOL allow = bundle.policy == SCBundlePolicyAllow;
+        NSMutableIndexSet *windows = [NSMutableIndexSet indexSet];
+        if (allow) [windows addIndexesInRange:NSMakeRange(0, 7 * 1440)];
+        for (NSDictionary *range in profile[@"blockedRanges"]) {
+            NSUInteger start = [range[@"start"] unsignedIntegerValue];
+            NSUInteger end = [range[@"end"] unsignedIntegerValue];
+            NSRange span = NSMakeRange(start, end - start);
+            if (allow) [windows removeIndexesInRange:span];
+            else [windows addIndexesInRange:span];
+        }
+
+        SCWeeklySchedule *schedule = [self recurringScheduleForBundleID:bundle.bundleID];
+        for (NSUInteger i = 0; i < 7; i++) {
+            SCDayOfWeek day = (i + SCDayOfWeekMonday) % 7;
+            NSRange bounds = NSMakeRange(i * 1440, 1440);
+            NSMutableIndexSet *local = [NSMutableIndexSet indexSet];
+            for (SCTimeRange *range in [schedule allowedWindowsForDay:day]) {
+                [local addIndexesInRange:NSMakeRange(bounds.location + range.startMinutes, range.durationMinutes)];
+            }
+            // Preserve separate adjacent windows when the existing day agrees.
+            if (local.count == [windows countOfIndexesInRange:bounds] && [windows containsIndexes:local]) continue;
+            if (!schedule) {
+                schedule = [SCWeeklySchedule emptyScheduleForBundleID:bundle.bundleID];
+                [self.mutableRecurringSchedules addObject:schedule];
+            }
+            NSMutableArray *restored = [NSMutableArray array];
+            [windows enumerateRangesInRange:bounds options:0 usingBlock:^(NSRange span, BOOL *stop) {
+                NSUInteger start = span.location - bounds.location, end = start + span.length;
+                [restored addObject:[SCTimeRange
+                    rangeWithStart:[NSString stringWithFormat:@"%02lu:%02lu", start / 60, start % 60]
+                               end:[NSString stringWithFormat:@"%02lu:%02lu", end / 60, end % 60]]];
+            }];
+            [schedule setAllowedWindows:restored forDay:day];
+            schedulesChanged = YES;
+        }
+    }
+    if (entriesChanged) [self save];
+    if (schedulesChanged) [self saveRecurringSchedules];
+}
+
 - (BOOL)applyRecurringRuntimeState:(NSDictionary<NSString *, id> *)state {
     return [self applyRecurringRuntimeState:state
                       daemonProtocolVersion:SCDaemonProtocolVersionCurrent];
@@ -2390,6 +2443,7 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     }
     if ([state[@"protected_bundles"] isKindOfClass:[NSArray class]]) {
         localCommitment[@"protectedBundles"] = state[@"protected_bundles"];
+        [self restoreProtectedEdits:state[@"protected_bundles"]];
     } else {
         NSDictionary *prior = self.recurringCommitmentDictionary;
         NSArray *legacyIDs = [prior[@"generation"] isEqual:generation] ? prior[@"legacyProtectedBundleIDs"] : nil;
