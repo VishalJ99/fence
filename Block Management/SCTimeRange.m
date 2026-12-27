@@ -31,7 +31,13 @@
     if (!dict[@"startTime"] || !dict[@"endTime"]) {
         return nil;
     }
-    return [self rangeWithStart:dict[@"startTime"] end:dict[@"endTime"]];
+    SCTimeRange *range = [self rangeWithStart:dict[@"startTime"] end:dict[@"endTime"]];
+    // Earlier day-editor drags could reach the padding. Recover the exact
+    // bounds the recurring compiler used for those saved windows.
+    if (range.startMinutes < 0) range.startTime = @"00:00";
+    if (range.startMinutes >= 1440) range.startTime = @"23:59";
+    if (range.endMinutes > 1440) range.endTime = @"24:00";
+    return range;
 }
 
 - (NSDictionary *)toDictionary {

@@ -328,7 +328,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
     CGFloat usableHeight = self.bounds.size.height - kTimelinePaddingTop - kTimelinePaddingBottom;
     CGFloat adjustedY = y - kTimelinePaddingTop;
     CGFloat percent = adjustedY / usableHeight;
-    return (NSInteger)(percent * 24 * 60);
+    return MAX(0, MIN(24 * 60, (NSInteger)(percent * 24 * 60)));
 }
 
 - (CGFloat)yFromMinutes:(NSInteger)minutes {
@@ -484,7 +484,7 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
 
             self.windowsBeforeDrag = self.windowSnapshot;
             // Create the initial block
-            NSInteger minutes = self.dragStartMinutes;
+            NSInteger minutes = MIN(self.dragStartMinutes, 24 * 60 - 15);
             SCTimeRange *newWindow = [SCTimeRange rangeWithStart:[self timeStringFromMinutes:minutes]
                                                              end:[self timeStringFromMinutes:minutes + 15]];
             [self.allowedWindows addObject:newWindow];
@@ -519,13 +519,10 @@ static const CGFloat kDragThreshold = 5.0;  // Pixels to move before starting dr
         NSInteger start = MIN(anchor, current);
         NSInteger end   = MAX(anchor, current);
 
-        // Enforce minimum 15-minute duration
+        // A drag wholly inside the midnight padding still belongs to this day.
         if (end - start < 15) {
-            if (current < anchor) {
-                start = end - 15;  // Dragging up - move start up
-            } else {
-                end = start + 15;  // Dragging down - move end down
-            }
+            start = MIN(start, 24 * 60 - 15);
+            end = start + 15;
         }
 
         window.startTime = [self timeStringFromMinutes:start];
