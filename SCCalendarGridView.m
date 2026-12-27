@@ -1697,7 +1697,9 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
         [self displaySchedules:self.schedules];
         return YES;
     }
-    if (extending && !dragged && hitKey) {
+    if (!dragged && hitKey) {
+        // Keep the group for a drag, but a plain click selects only its target.
+        if (!extending) [self.selectedWindows removeAllObjects];
         if ([self.selectedWindows containsObject:hitKey]) [self.selectedWindows removeObject:hitKey];
         else [self.selectedWindows addObject:hitKey];
         [self displaySchedules:self.schedules];
