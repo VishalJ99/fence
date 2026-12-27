@@ -41,6 +41,7 @@ TEST_SINGLETON(sharedManager)
 - (BOOL)hasRecurringCommitment { return recurring; }
 - (NSArray *)bundles { return @[]; }
 - (NSDate *)recurringCommitmentLockEndDate { return nil; }
+- (NSDate *)earliestRecurringEndDate { return nil; }
 - (BOOL)hasActiveTimedBreak { return [breakEnd timeIntervalSinceNow] > 0; }
 - (NSDate *)activeTimedBreakEndDate { return breakEnd; }
 - (BOOL)protectedHoursActiveNow { return protectedHours; }

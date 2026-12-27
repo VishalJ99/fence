@@ -2497,6 +2497,18 @@ static NSError *SCRecurringCalendarUpdateError(NSInteger code,
     return self.recurringCommitmentDictionary[@"lockEndsAt"];
 }
 
+- (NSDate *)earliestRecurringEndDate {
+    NSDate *deadline = self.recurringCommitmentLockEndDate;
+    if (!deadline || !self.protectedHoursEnabled) return deadline;
+    NSCalendar *calendar = self.recurringCalendar;
+    SCProtectedHoursRange hours = SCNormalizeProtectedHoursRange(
+        self.protectedHoursStartMinute, self.protectedHoursEndMinute);
+    NSDate *first = [deadline laterDate:NSDate.date];
+    if (!SCProtectedHoursAreActive(YES, hours, first, calendar)) return deadline;
+    return [calendar nextDateAfterDate:first matchingHour:hours.endMinute / 60
+                                minute:hours.endMinute % 60 second:0 options:NSCalendarMatchNextTime];
+}
+
 - (BOOL)isRecurringCommitmentLockActive {
     NSDate *lockEnd = self.recurringCommitmentLockEndDate;
     return lockEnd != nil && [lockEnd timeIntervalSinceNow] > 0;

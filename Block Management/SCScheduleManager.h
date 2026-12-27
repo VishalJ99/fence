@@ -124,6 +124,8 @@ extern NSString * const SCScheduleStrictifyOperationTokenKey;
 /// enforcement session.
 @property (nonatomic, readonly) BOOL hasRecurringCommitment;
 @property (nonatomic, readonly, nullable) NSString *recurringCommitmentGeneration;
+/// First time End is available, accounting for Protected Hours at the deadline.
+@property (nonatomic, readonly, nullable) NSDate *earliestRecurringEndDate;
 @property (nonatomic, readonly) BOOL isRecurringCommitmentLockActive;
 @property (nonatomic, readonly, nullable) NSDate *recurringCommitmentLockEndDate;
 @property (nonatomic, readonly) NSString *recurringTimeZoneIdentifier;

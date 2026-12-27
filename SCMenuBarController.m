@@ -526,7 +526,7 @@ static const NSTimeInterval SCWarningLeadTime = 90.0;
 
 - (NSString *)commitmentMenuTitleForManager:(SCScheduleManager *)manager {
     if (manager.hasRecurringCommitment) {
-        NSDate *lockEnd = manager.recurringCommitmentLockEndDate;
+        NSDate *lockEnd = manager.earliestRecurringEndDate;
         if (lockEnd == nil) return @"Recurring commitment active";
         if ([lockEnd timeIntervalSinceNow] <= 0) {
             return manager.protectedHoursActiveNow

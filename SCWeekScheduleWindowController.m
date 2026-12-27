@@ -945,7 +945,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
         formatter.dateFormat = @"EEE, MMM d 'at' h:mm a";
         formatter.timeZone = [NSTimeZone timeZoneWithName:manager.recurringTimeZoneIdentifier] ?:
             NSTimeZone.localTimeZone;
-        NSDate *endDate = manager.recurringCommitmentLockEndDate;
+        NSDate *endDate = manager.earliestRecurringEndDate;
         self.commitmentLabel.stringValue = endDate
             ? [NSString stringWithFormat:@"End available %@", [formatter stringFromDate:endDate]]
             : @"Only stricter edits are allowed";
@@ -1307,7 +1307,9 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Extend Commitment";
-    alert.informativeText = @"Choose how many days to add. Your weekly schedule will still repeat until you explicitly end the commitment.";
+    alert.informativeText = manager.hasActiveTimedBreak
+        ? @"Extending ends your current break immediately. Blocking resumes and the break credit won’t be refunded."
+        : @"Choose how many days to add. Your weekly schedule will still repeat until you explicitly end the commitment.";
     NSPopUpButton *durationPopUp = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 140, 26)
                                                               pullsDown:NO];
     for (NSInteger days = 1; days <= maximumDays; days++) {
@@ -1405,12 +1407,12 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
             commitTimeZoneIdentifier ?: @"your current timezone"];
     }
     alert.informativeText = [NSString stringWithFormat:
-        @"Your seven-day schedule repeats until you explicitly end the commitment. During the commitment, only changes that increase blocking are allowed. The selected period controls when End first becomes available. %@",
+        @"Your seven-day schedule repeats until you explicitly end the commitment. During the commitment, only changes that increase blocking are allowed. You can end it after the selected period, outside Protected Hours. %@",
         timezoneSummary];
 
     CGFloat accessoryHeight = bundlesWithNoAllowBlocks.count > 0 ? 78 : 30;
     NSView *accessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 360, accessoryHeight)];
-    NSTextField *durationLabel = [NSTextField labelWithString:@"End available after:"];
+    NSTextField *durationLabel = [NSTextField labelWithString:@"Minimum lock:"];
     durationLabel.frame = NSMakeRect(0, accessoryHeight - 24, 130, 20);
     [accessory addSubview:durationLabel];
 
