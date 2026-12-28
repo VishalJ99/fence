@@ -1393,6 +1393,14 @@ static BOOL SCFileExistsAtPath(NSString *path) {
 	domainListWindowController_ = nil;
 }
 
+- (BOOL)applicationOpenUntitledFile:(NSApplication *)sender {
+    // A Finder or Spotlight launch can arrive before calendar setup finishes.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self.weekScheduleWindowController.window.isVisible) [self showWeekSchedule:sender];
+    });
+    return YES;
+}
+
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed: (NSApplication*) theApplication {
     // Don't terminate if app hasn't finished launching yet
     // (prevents quit when user declines "Move to Applications" dialog)
