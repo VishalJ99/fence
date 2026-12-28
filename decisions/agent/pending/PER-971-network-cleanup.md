@@ -34,3 +34,13 @@ mode. ACLs and extended attributes are not explicitly copied. If another
 writer puts a row indistinguishable from a generated rule inside Fence’s
 markers, the reader cannot distinguish its author. The raw-byte checks
 and temporary file behavior were verified with fixtures only.
+
+## Live follow-up · 28 December 2026
+
+The [Mac lab](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-66f27cb9)
+has now exercised real network enforcement and both cleanup paths.
+The guest's hosts file and packet-filter configuration returned to their
+initial digests. An unrelated hosts.bak and an additional entry inserted
+during blocking survived. The VPN-style hosts files were fixtures on the
+disposable guest. Live VPN clients, ACLs and extended attributes remain
+unverified. The policy above is unchanged.
