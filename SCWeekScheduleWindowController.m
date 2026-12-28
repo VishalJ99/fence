@@ -164,7 +164,7 @@ static void SCEmitEmergencyUnlockResult(NSString *outcome,
 }
 
 - (instancetype)init {
-    NSRect frame = NSMakeRect(0, 0, 1440, 1116);
+    NSRect frame = NSMakeRect(0, 0, MIN(1440, NSWidth(NSScreen.mainScreen.visibleFrame)), 1116);
     NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
                                                    styleMask:(NSWindowStyleMaskTitled |
                                                              NSWindowStyleMaskClosable |
