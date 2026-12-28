@@ -6,6 +6,12 @@ On the mini, build from a reviewed commit. Use only the guest for opening
 the app, installing its helper, changing settings, and blocking. The mini's
 own helper, host network and original checkout are outside this test.
 
+The guest can cold boot with a real commitment or break. For sleep tests
+check the guest power log. The current virtual Mac denied both Sleep in
+the Apple menu and `pmset sleepnow`. A guest reboot cannot prove waking
+a physical laptop. Location fallback can be tested here. Verified movement
+between cities, real Wi-Fi and a live VPN still need physical validation.
+
 ## Run a story
 
 On `dross` in `~/Code/fence-mac-per-962`, use one named copy for the whole
@@ -25,8 +31,8 @@ the mini at `~/.private/fence-lab/screen.png`. Each `ui` call replaces it.
 For several steps use `"$ctl" console`, one line of actions per screenshot.
 Use the controls visible on this run. Example actions include `click X Y`,
 `shift-click X Y`, `double X Y`, `drag X1 Y1 X2 Y2`, `key super-a`,
-`type "focus"`, `wait 1`
-and `region X Y WIDTH HEIGHT`. A region affects the screenshot only.
+`type "focus"`, `wait 1` and `region X Y WIDTH HEIGHT`. A region affects
+the screenshot only.
 Use full-screen coordinates. Never enter host or personal credentials.
 Only after visually confirming the correct guest password field, use
 `auth lume key return` or `auth fencetwo key return`. No passwords in logs.
@@ -62,10 +68,11 @@ identity. A previous helper can stay in service until a protected edit.
 "$ctl" stop
 ```
 
-Run `stop` only after the checks. `observe` reads the test account,
-matching root records, installed helper, process owners and network file
-checksums. Optional domains make one HTTPS request each. Compare to the
-expected outcome. A successful command alone is never proof of a block.
+Run `stop` only after the checks. `observe` reads the test account’s
+calendar, matching root records, installed helper, process owners and
+network file checksums. Compare both deadlines after Extend. A saved
+calendar can remain after a commitment ends. Optional domains make one
+HTTPS request each. Compare to the expected outcome. A successful command alone is never proof of a block.
 Use a reachable, permitted site, another unrelated site, a disposable app
 and a control. Check Safari, a fresh launch, existing app windows and
 recovery. A cold start of the same copy preserves state. Use a new copy to
@@ -76,6 +83,28 @@ disposable VM independently via `lume stop "$FENCE_VM" --storage fence`
 using the lab's `tools/lume`. Check the exact guest name first. Leave
 existing disks alone. Check the mini's own files with
 `shasum -a 256 -c /Volumes/MacMiniStorage/FenceLab/logs/host.before`.
+
+## Replay the core flows
+
+Start with a review in the customer's words. Name the clicks and the harm.
+Compare the shipping app with the candidate on the same guest or two
+independent copies. Record the app and installed helper builds, local time,
+clicks, expected result, observations and a screenshot on the ticket.
+
+| Guest actions | What must agree |
+| --- | --- |
+| Add Bundle → Block → add Chess and a test site. Draw a window starting in a few minutes. | Both work before the window. The saved hours and service segments match. The warning appears, then Chess closes and a new site connection fails. Calculator and a separate site still work. |
+| Take Break → 5 minutes. Try a stricter edit, Cancel, then repeat and Save. Quit Fence. | Only Save changes the service list. The break keeps its original deadline and costs one credit. Both older and newer targets close at expiry. |
+| On another break, choose Extend Commitment → Cancel. Repeat and add one day. | Cancel preserves the break. Accepting ends it without a refund. The lock moves one day. The weekly window still ends on time. |
+| Stop and start the same guest during a block or across a break deadline. | Observe before login and after login. Check both deadlines, credits, website access and app relaunch. |
+| Edit Schedule → drag a protected window shorter, then longer. Cancel and reopen. | The app rejects weaker blocking. Cancel discards the preview. A saved stricter change survives relaunch. |
+| Use End when eligible. On a separate commitment try Emergency Unlock → Cancel, then finish and approve. | Check the saved calendar, service records, processes, both network files and real access. Emergency Unlock ends every account’s commitments. |
+
+For the account test, sign into the standard guest first. Open a blank
+TextEdit document and Calculator. Use Fast User Switching to sign into the
+administrator, then open both there too. With the default setting, both
+TextEdits close. Repeat with a new commitment and all-accounts app blocking
+unchecked. The standard user's process should keep the same PID.
 
 ## Private Release build
 

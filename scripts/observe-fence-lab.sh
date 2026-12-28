@@ -21,11 +21,14 @@ cid=$(pref SCRecurringCommitment.commitmentID || :)
 echo "Credits $(pref SCBreakCreditsRemainingToday || echo unset)"
 if [[ -n $cid ]]; then
     echo "Saved $cid, generation $(pref SCRecurringCommitment.generation)"
-    for k in SCScheduleBundles SCRecurringSchedules; do
-        plutil -extract "$k" json -o - - <<<"$prefs"
-        echo
-    done
+    echo "Saved deadline $(pref SCRecurringCommitment.lockEndsAt)"
+else
+    echo "No saved commitment"
 fi
+for k in SCScheduleBundles SCRecurringSchedules; do
+    plutil -extract "$k" json -o - - <<<"$prefs" 2>/dev/null || echo "$k absent"
+    echo
+done
 for file in /usr/local/etc/.*.plist; do
     [[ -f $file && $(stat -f %u "$file") == 0 ]] || continue
     value() { plutil -extract "$1" raw -o - "$file" 2>/dev/null; }
@@ -35,6 +38,7 @@ for file in /usr/local/etc/.*.plist; do
         key=ApprovedRecurringScheduleCommitments.$cid
         [[ $(value "$key.generation") == "$(pref SCRecurringCommitment.generation)" &&
            $(value "$key.controllingUID") == "$(id -u)" ]] || { echo 'Owner or generation mismatch'; exit 1; }
+        echo "Service deadline $(value "$key.lockEndsAt")"
         echo "Zone $(value "$key.timeZoneIdentifier"), all accounts $(value "$key.blockSettings.BlockAppsForAllUsers" || echo unspecified)"
         plutil -extract "$key.segments" json -o - "$file"
         echo
