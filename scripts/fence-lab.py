@@ -57,7 +57,7 @@ def ui(actions):
                 for char in text:
                     client.keyPress("shift-" + char.lower() if char.isupper() else char)
                     time.sleep(.025)
-            elif action in ("click", "double", "move", "drag"):
+            elif action in ("click", "shift-click", "double", "move", "drag"):
                 x, y = int(next(commands)), int(next(commands))
                 client.mouseMove(x, y)
                 time.sleep(.07)
@@ -68,6 +68,12 @@ def ui(actions):
                         client.mouseMove(x + (end_x-x)*i//16, y + (end_y-y)*i//16)
                         time.sleep(.03)
                     client.mouseUp(1)
+                elif action == "shift-click":
+                    client.keyDown("shift")
+                    try:
+                        client.mousePress(1)
+                    finally:
+                        client.keyUp("shift")
                 elif action != "move":
                     client.mousePress(1)
                     if action == "double":

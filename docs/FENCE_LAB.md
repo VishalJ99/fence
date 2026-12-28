@@ -24,20 +24,28 @@ Allow about 30 seconds for boot before `status`. Inspect the screenshot on
 the mini at `~/.private/fence-lab/screen.png`. Each `ui` call replaces it.
 For several steps use `"$ctl" console`, one line of actions per screenshot.
 Use the controls visible on this run. Example actions include `click X Y`,
-`double X Y`, `drag X1 Y1 X2 Y2`, `key super-a`, `type "focus"`, `wait 1`
+`shift-click X Y`, `double X Y`, `drag X1 Y1 X2 Y2`, `key super-a`,
+`type "focus"`, `wait 1`
 and `region X Y WIDTH HEIGHT`. A region affects the screenshot only.
 Use full-screen coordinates. Never enter host or personal credentials.
 Only after visually confirming the correct guest password field, use
 `auth lume key return` or `auth fencetwo key return`. No passwords in logs.
 
-After login, check that Finder is ready and set the 1440 × 900 desktop.
-The VM otherwise starts with only 720 × 450 points.
+After login, check that Finder is ready. The default 1440 × 900 guest
+starts at 720 × 450 points. Use `display` to switch it to 1440 points.
 
 ```sh
 "$ctl" guest 'stat -f %Su /dev/console; pgrep -x Finder; date'
 "$ctl" display
 "$ctl" stage shipping
 ```
+
+For a laptop-sized Retina display, stop the copy, run
+`/Volumes/MacMiniStorage/FenceLab/tools/lume set "$FENCE_VM" --storage fence --display 2560x1600`
+and start the same copy. Skip `display` for this test. You now have 1280 ×
+800 points. To replay a group edit, select the first window, Shift-click
+the second and drag the middle of either. Verify both durations after
+Undo, Redo, Quit, reopening and Commit. Check each resize edge separately.
 
 Stage copies just the signed app ZIP over pinned guest SSH and selects
 the unpacked app in Finder. Copy it, go to Applications and paste. Open
