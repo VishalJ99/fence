@@ -1755,7 +1755,7 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
     alert.informativeText = [NSString stringWithFormat:
         @"This starts a %ld-minute attention check. Fence must remain full screen, foreground, and focused for the entire timer. "
         @"One surprise prompt must be confirmed within three seconds or the timer restarts.\n\n"
-        @"Completing the timer ends the commitment and removes all blocking.",
+        @"Emergency Unlock ends commitments and removes blocks for every account on this Mac. It requires administrator approval.",
         (long)manager.emergencyUnlockWaitMinutes];
     alert.alertStyle = NSAlertStyleWarning;
     [alert addButtonWithTitle:@"Begin"];
@@ -1886,7 +1886,7 @@ static NSString *SCConfirmedCommitZone(SCTravelTimezoneManager *travel) {
     SCEmitEmergencyUnlockResult(@"success", YES, YES, YES, startedAt, nil);
     NSAlert *successAlert = [[NSAlert alloc] init];
     successAlert.messageText = @"Emergency Unlock Complete";
-    successAlert.informativeText = @"The commitment ended and all blocking was removed.";
+    successAlert.informativeText = @"Fence ended all commitments and removed all blocks for every account on this Mac.";
     [successAlert runModal];
 }
 

@@ -18,7 +18,7 @@ A high-friction escape from an active commitment. The user must keep Fence full-
 - For other durations, mean and standard deviation scale to one-half and one-sixth of the wait, while the checkpoint remains at least 45 seconds in and at least three seconds before completion.
 - Losing foreground, key-window, or full-screen status resets the complete attempt.
 - Missing the three-second checkpoint resets the complete attempt.
-- Completing the attempt runs the existing verified emergency cleanup and ends the commitment.
+- After the timer, administrator approval ends all Fence commitments and removes all blocks for every account on the Mac, even when app blocking is limited to one account.
 
 ## Code Locations
 
