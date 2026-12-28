@@ -30,3 +30,5 @@
 - `decisions/agent/pending/PER-971-active-protected-hours.md` — Apply and Cancel for changes to a protected range that cannot be shortened.
 - `decisions/agent/pending/PER-971-facebook-site-scope.md` — fixed provider ranges versus named website aliases.
 - [`CalendarReplay.zip` at 5da05b1](https://linear.app/usefence/issue/PER-971/prevent-one-star-failures-in-the-shipping-fence-mac-calendar-and#comment-e6dd8b2c) — PER-971 Release replay source, `reproduction.txt`, `steps.txt`, `results.txt` and `overnight.txt`. SHA-256 `4fe44f2c022f1c7197ffcde459ec63e7a06d635a37a8fef10fb2a247dab34d93`.
+- [Mac lab guide](docs/FENCE_LAB.md) and [PER-962 isolation decision](decisions/agent/pending/PER-962-isolated-mac.md) — local testing on the mini. `scripts/build-fence-lab.sh` builds the private signed app.
+- `/Volumes/MacMiniStorage/FenceLab/` on the mini — disposable guest disks, installer, local tools, build products, observations and reproduction instructions. Keep binaries and VM disks off Git.
