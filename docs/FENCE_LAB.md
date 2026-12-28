@@ -6,6 +6,69 @@ On the mini, build from a reviewed commit. Use only the guest for opening
 the app, installing its helper, changing settings, and blocking. The mini's
 own helper, host network and original checkout are outside this test.
 
+## Run a story
+
+On `dross` in `~/Code/fence-mac-per-962`, use one named copy for the whole
+story. `fresh` makes a copy on write. `start` resumes a stopped copy. A
+second copy is refused while one is running. Never boot the baseline.
+
+```sh
+export FENCE_VM=work-$(date +%Y%m%d-%H%M%S)
+ctl=scripts/fence-lab.py
+"$ctl" fresh
+"$ctl" status
+"$ctl" ui
+```
+
+Allow about 30 seconds for boot before `status`. Inspect the screenshot on
+the mini at `~/.private/fence-lab/screen.png`. Each `ui` call replaces it.
+For several steps use `"$ctl" console`, one line of actions per screenshot.
+Use the controls visible on this run. Example actions include `click X Y`,
+`double X Y`, `drag X1 Y1 X2 Y2`, `key super-a`, `type "focus"`, `wait 1`
+and `region X Y WIDTH HEIGHT`. A region affects the screenshot only.
+Use full-screen coordinates. Never enter host or personal credentials.
+Only after visually confirming the correct guest password field, use
+`auth lume key return` or `auth fencetwo key return`. No passwords in logs.
+
+After login, check that Finder is ready and set the 1440 × 900 desktop.
+The VM otherwise starts with only 720 × 450 points.
+
+```sh
+"$ctl" guest 'stat -f %Su /dev/console; pgrep -x Finder; date'
+"$ctl" display
+"$ctl" stage shipping
+```
+
+Stage copies just the signed app ZIP over pinned guest SSH and selects
+the unpacked app in Finder. Copy it, go to Applications and paste. Open
+the installed app. For upgrades use Quit Fence, `"$ctl" stage candidate`
+and the same Finder flow with Replace. For a new feature, stage the
+candidate directly on a fresh copy. Check both the build and helper
+identity. A previous helper can stay in service until a protected edit.
+
+```sh
+"$ctl" guest 'open /Applications/Fence.app'
+"$ctl" observe
+"$ctl" guest 'open -a Chess; open -a Calculator'
+"$ctl" observe www.apple.com
+"$ctl" stop
+```
+
+Run `stop` only after the checks. `observe` reads the test account,
+matching root records, installed helper, process owners and network file
+checksums. Optional domains make one HTTPS request each. Compare to the
+expected outcome. A successful command alone is never proof of a block.
+Use a reachable, permitted site, another unrelated site, a disposable app
+and a control. Check Safari, a fresh launch, existing app windows and
+recovery. A cold start of the same copy preserves state. Use a new copy to
+repeat from scratch. Never edit the product's settings files to pass a test.
+
+For recovery if the guest loses connectivity, the mini can stop the
+disposable VM independently via `lume stop "$FENCE_VM" --storage fence`
+using the lab's `tools/lume`. Check the exact guest name first. Leave
+existing disks alone. Check the mini's own files with
+`shasum -a 256 -c /Volumes/MacMiniStorage/FenceLab/logs/host.before`.
+
 ## Private Release build
 
 From a terminal on the MacBook
@@ -55,3 +118,63 @@ ditto -x -k "$lab/images/shipping.zip" "$lab/images/shipping"
 Recheck the latest shipping tag before a new pass. For a changed release,
 fetch and verify that asset and use its new build number. For a changed
 Podfile, install the matching dependencies instead of reusing this snapshot.
+
+## Recreate the isolated Mac
+
+The existing baseline is ready to copy. This section is only for rebuilding
+on a new Apple silicon host. Use the [Lume CLI](https://cua.ai/docs/lume/quickstart)
+without its persistent service. Keep host folders, keys, clipboard, audio
+and personal accounts outside the guest. Allow for Apple temporary files
+on the internal disk even with external VM storage.
+
+```sh
+cd /Volumes/MacMiniStorage/FenceLab
+export LUME_TELEMETRY_ENABLED=false
+export LUME_HOME="$PWD/vm"
+priv="$HOME/.private/fence-lab"
+mkdir -p "$priv"
+chmod 700 "$priv"
+umask 077
+curl -fLsS https://github.com/trycua/cua/releases/download/lume-v0.11.9/lume-0.11.9-darwin-arm64.tar.gz -o tools/lume.tar.gz
+echo '0c6d133fffff0f76215ec9183ae3e63f8a6d88f739facc2bfd14f12e2a932dad  tools/lume.tar.gz' | shasum -a 256 -c -
+tar xzf tools/lume.tar.gz -C tools
+codesign --verify --deep --strict tools/lume.app
+uv venv --python /opt/homebrew/bin/python3 tools/venv
+uv pip install --python tools/venv/bin/python vncdotool==2.0.0
+tools/lume config storage add fence "$PWD/vm"
+tools/lume config storage default fence
+tools/lume config telemetry disable
+tools/lume ipsw | tail -1 > images/restore.url
+curl --proto '=https' -fLsS "$(cat images/restore.url)" -o images/restore.ipsw
+(cd images && shasum -a 256 restore.ipsw > restore.sha256)
+tools/lume create clean --storage fence --ipsw "$PWD/images/restore.ipsw" --cpu 4 --memory 6GB --disk-size 58GB --display 1440x900 --network nat --no-display --unattended tahoe
+```
+
+Our Apple image was 27.3.1 build 26C91, SHA-256
+`92b0957141a4685d6beed7c9b8c58b2384ca18c28c3bac627b0aa9e0c45845e8`.
+Use a currently signed, supported restore image when rebuilding.
+
+For first setup only, run `clean` headless on NAT with one local console
+connection. Verify its virtual model, VM MAC and address on the private
+bridge. Enroll a guest-only SSH key at `$priv/id_ed25519` and pin that
+guest's SSH host key as `fence-guest` in `$priv/known_hosts`. Rotate the
+bootstrap password. Keep the admin (lume) and standard (fencetwo) passwords
+in separate owner-only files under `$priv`, named `lume.pass` and
+`guest.pass`. Never use the mini's password or personal SSH keys.
+
+In the guest turn off automatic login, set Europe/London, enable Screen
+Sharing for Administrators only and leave legacy VNC password access off.
+Skip Apple Account and analytics. Leave FileVault off in this disposable
+guest so the login screen is reachable after a restart. Shut it down.
+Prepare a working copy by cloning `clean` to `work` with Lume. Finish
+any first-login prompts. Confirm the two users, desktop, SSH and URLs
+and verify no installed Fence or helper. Shut down and check stopped state.
+Preserve its identity by copying just its three disk/configuration files.
+
+```sh
+test ! -e baseline && mkdir baseline
+cp -c vm/work/{disk.img,nvram.bin,config.json} baseline/
+```
+
+The working copies share one virtual hardware identity. Never use clones
+to obtain a trial or paid feature. Use a test entitlement when needed.
