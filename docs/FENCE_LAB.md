@@ -12,6 +12,51 @@ the Apple menu and `pmset sleepnow`. A guest reboot cannot prove waking
 a physical laptop. Location fallback can be tested here. Verified movement
 between cities, real Wi-Fi and a live VPN still need physical validation.
 
+## Native display check without blocking
+
+Run directly on `dross`. The mini's native Codex session could reach guest
+SSH but direct Screen Sharing failed with errno 65. Both `ui` and `console`
+now use the pinned guest SSH session and a temporary Unix socket under
+`FenceLab/cache`. No mini TCP port or laptop connection is needed. The
+controller waits three seconds after the first frame before sending input.
+OpenSSH can print a `TCP_NODELAY` warning on the Unix socket. Check
+the new screenshot at `~/.private/fence-lab/screen.png` after each action.
+
+Use the existing 2560 × 1600 guest only when idle. If another session
+owns it, leave it alone. Start from stopped and allow time to boot.
+
+```sh
+cd ~/Code/fence-mac-per-962
+export FENCE_VM=work-calendar
+ctl=scripts/fence-lab.py
+"$ctl" start
+# Once guest SSH is ready
+"$ctl" status
+"$ctl" observe
+"$ctl" ui region 800 1120 960 470
+```
+
+Confirm no saved or root commitment and `running false`. Only if the image
+shows the focused, empty **lume** password field, run
+`"$ctl" ui auth lume key return wait 4 region 800 1120 960 470`. Verify
+Finder and open the draft.
+
+```sh
+"$ctl" guest 'stat -f %Su /dev/console; pgrep -x Finder'
+"$ctl" guest 'open /Applications/Fence.app'
+"$ctl" ui region 20 190 1460 1000
+"$ctl" console
+```
+
+Use the visible controls. On the tested layout, enter
+`click 324 665 wait 0.5 region 880 170 805 1170` at the console to open
+**study → Edit**. Confirm Calculator and locate Cancel. Exit with Ctrl-D.
+For that layout, `"$ctl" ui click 1400 1212 wait 0.5 region 20 190 1460 1000`
+returns to the unchanged draft. Never click Commit in this check.
+Compare `"$ctl" observe` with the first sample. Both bundles, all four
+windows, the inactive state and both network hashes must match. Run
+`"$ctl" stop` and `shasum -a 256 -c /Volumes/MacMiniStorage/FenceLab/logs/host.before`.
+
 ## Run a story
 
 On `dross` in `~/Code/fence-mac-per-962`, use one named copy for the whole
@@ -108,10 +153,9 @@ unchecked. The standard user's process should keep the same PID.
 
 ## Private Release build
 
-From a terminal on the MacBook
+From a terminal on the mini
 
 ```sh
-ssh dross
 cd ~/Code/fence-mac-per-962
 git status -sb
 git rev-parse HEAD

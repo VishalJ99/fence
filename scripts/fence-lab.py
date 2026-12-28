@@ -1,12 +1,15 @@
 #!/Volumes/MacMiniStorage/FenceLab/tools/venv/bin/python
 """Drive a disposable Fence guest from the mini. Never use the host desktop."""
+from contextlib import contextmanager
 import json
 import os
 import re
+import select
 import shlex
 from pathlib import Path
 import subprocess as sp
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 lab = Path("/Volumes/MacMiniStorage/FenceLab")
@@ -32,11 +35,25 @@ def info():
     return data
 
 
+@contextmanager
+def display_socket():
+    # The checked guest signals readiness, then waits on a pipe separate from console input.
+    with TemporaryDirectory(dir=lab/"cache", prefix="display-") as directory:
+        path = f"{directory}/vnc"
+        ssh = guest_command("echo ready; exec cat >/dev/null", "-o", "ExitOnForwardFailure=yes",
+                            "-L", f"{path}:127.0.0.1:5900")
+        with sp.Popen(ssh, stdin=sp.PIPE, stdout=sp.PIPE) as tunnel:
+            try:
+                readable, _, _ = select.select([tunnel.stdout], [], [], 10)
+                if not readable or tunnel.stdout.readline() != b"ready\n":
+                    sys.exit("Guest display forwarding did not start.")
+                yield path
+            finally:
+                tunnel.terminate()
+
+
 def ui(actions):
     from vncdotool import api
-    ip = guest("true", b"")
-    client = api.connect(f"{ip}::5900", username="lume", timeout=15,
-                         password=(private/"lume.pass").read_text().strip())
 
     def execute(actions):
         commands = iter(actions)
@@ -89,7 +106,12 @@ def ui(actions):
         else:
             client.captureScreen(file)
 
-    try:
+    with display_socket() as server, api.connect(
+        server, username="lume", timeout=25, password=(private/"lume.pass").read_text().strip()
+    ) as client:
+        # On cold connections Screen Sharing lost clicks one second after the first frame.
+        client.refreshScreen()
+        time.sleep(3)
         if actions is None:
             print("Console ready", flush=True)
             for line in sys.stdin:
@@ -97,11 +119,9 @@ def ui(actions):
                 print("Screen ready", flush=True)
         else:
             execute(actions)
-    finally:
-        client.disconnect()
 
 
-def guest(command, data=None, shutting_down=False):
+def guest_command(command, *options):
     ip = info().get("ipAddress")
     if not ip:
         sys.exit("Waiting for guest DHCP.")
@@ -109,12 +129,15 @@ def guest(command, data=None, shutting_down=False):
     ssh = ["ssh", "-F", "/dev/null", "-o", "HostKeyAlias=fence-guest",
            "-o", f"UserKnownHostsFile={private}/known_hosts", "-o", "StrictHostKeyChecking=yes",
            "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
-           "-i", private/"id_ed25519", f"lume@{ip}"]
+           "-i", private/"id_ed25519", *options, f"lume@{ip}"]
     check = '[[ $(sysctl -n hw.model) == VirtualMac* && $(id -un) == lume ]] || exit 64; '
-    rc = sp.run([*ssh, check + command], input=data).returncode
+    return [*ssh, check + command]
+
+
+def guest(command, data=None, shutting_down=False):
+    rc = sp.run(guest_command(command), input=data).returncode
     if rc and not (shutting_down and rc == 255):
         sys.exit(rc)
-    return ip
 
 
 if __name__ == "__main__":
