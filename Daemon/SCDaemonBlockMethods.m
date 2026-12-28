@@ -446,7 +446,7 @@ NSTimeInterval CHECKUP_LOCK_TIMEOUT = 0.5; // use a shorter lock timeout for che
     [settings setValue: blockSettings[@"ClearCaches"] forKey: @"ClearCaches"];
     [settings setValue: blockSettings[@"AllowLocalNetworks"] forKey: @"AllowLocalNetworks"];
     // Existing schedules blocked across accounts before this option was introduced.
-    [settings setValue:blockSettings[SCBlockAppsForAllUsersKey] ?: @(scheduledRecord != nil) forKey:SCBlockAppsForAllUsersKey];
+    [settings setValue:blockSettings[SCBlockAppsForAllUsersKey] ?: (scheduledRecord ? @YES : @NO) forKey:SCBlockAppsForAllUsersKey];
     [settings setValue: blockSettings[@"EvaluateCommonSubdomains"] forKey: @"EvaluateCommonSubdomains"];
     [settings setValue: blockSettings[@"IncludeLinkedDomains"] forKey: @"IncludeLinkedDomains"];
     [settings setValue: blockSettings[@"BlockSoundShouldPlay"] forKey: @"BlockSoundShouldPlay"];

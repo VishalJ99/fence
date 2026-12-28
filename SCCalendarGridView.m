@@ -556,10 +556,11 @@ static BOOL SCBlockViewHasVisibleAppearanceForTelemetry(SCAllowBlockView *blockV
 }
 
 - (CGFloat)resizeHitZoneForBlock:(SCAllowBlockView *)block {
-    // Dense calendar entries cannot offer 40px targets without collisions.
-    // Divide short entries into disjoint top/bottom regions instead.
-    CGFloat preferred = self.activeEditBaselineSchedules != nil ? 20.0 : kEdgeDetectionZone;
-    return MIN(preferred, NSHeight(block.frame) / 2);
+    CGFloat height = NSHeight(block.frame);
+    if (self.activeEditBaselineSchedules && [self.protectedBundleIDs containsObject:block.bundleID])
+        return MIN(20.0, height / 2);
+    // Keep the middle third available for moving even the shortest blocks.
+    return MIN(kEdgeDetectionZone, height / 3);
 }
 
 #pragma mark - Mouse Events
